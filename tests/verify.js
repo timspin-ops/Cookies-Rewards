@@ -148,13 +148,23 @@ async function runTests() {
     assert.equal(redeem.data.transaction.previous_balance_pence, 1650);
     assert.equal(redeem.data.transaction.new_balance_pence, 1000);
 
-    // 7. Analysis endpoints (day / week / month)
-    for (const period of ['day', 'week', 'month']) {
+    // 7. Analysis endpoints (day / week / month / year + custom date range)
+    for (const period of ['day', 'week', 'month', 'year']) {
       const an = await req('GET', `/api/analysis?period=${period}`);
       assert.equal(an.status, 200);
       assert.ok(an.data.series.length > 0, `Series should not be empty for ${period}`);
+      assert.ok(an.data.range && an.data.range.from && an.data.range.to);
       assert.ok(an.data.summary.total_purchase_pence > 0);
     }
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const customRange = await req('GET', `/api/analysis?period=day&from=${todayStr}&to=${todayStr}`);
+    assert.equal(customRange.status, 200);
+    assert.equal(customRange.data.series.length, 1);
+    assert.ok(customRange.data.summary.total_purchase_pence >= 4000);
+
+    const badRange = await req('GET', '/api/analysis?period=day&from=2026-12-01&to=2026-11-01');
+    assert.equal(badRange.status, 400);
 
     // 8. Excel (.xlsx) export verification
     const xlsxRes = await req('GET', '/api/export/xlsx');

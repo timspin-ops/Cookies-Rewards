@@ -189,7 +189,9 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
 
         if (method === 'GET' && pathname === '/api/analysis') {
           const period = urlObj.searchParams.get('period') || 'month';
-          return sendJson(res, 200, getAnalysis(db, period));
+          const from = urlObj.searchParams.get('from') || '';
+          const to = urlObj.searchParams.get('to') || '';
+          return sendJson(res, 200, getAnalysis(db, { period, from, to }));
         }
 
         if (method === 'GET' && pathname === '/api/settings') {

@@ -138,37 +138,78 @@
     syncCurrencySymbols();
     syncDemoBanner();
 
-    $('homeTodaySales').textContent = formatMoney(data.today.purchase_pence);
-    $('homeTodayRewards').textContent = formatMoney(data.today.earned_pence);
-    $('homeTotalCustomers').textContent = data.counts.total_customers;
     $('swiperStatusChip').textContent =
       state.settings.card_swiper_enabled === '1' ? '💳 Card Swiper Ready' : '💳 Card Swiper Paused';
 
-    renderCustomerGrid(data.customers, $('searchInput').value);
+    renderRecentList(data.customers);
+    const q = $('searchInput').value.trim();
+    if (q) {
+      await refreshCustomers(q);
+    } else {
+      $('searchResultsBox').classList.add('hidden');
+      $('searchCountLabel').textContent = 'Type above to search all customers';
+    }
   }
 
   let searchTimer = null;
   async function refreshCustomers(query = '') {
     const q = String(query || '').trim();
     $('clearSearchBtn').classList.toggle('hidden', !q);
+    if (!q) {
+      $('searchResultsBox').classList.add('hidden');
+      $('searchCountLabel').textContent = 'Type above to search all customers';
+      const recentData = await api('/api/customers?limit=40');
+      renderRecentList(recentData.customers);
+      return;
+    }
+
     const data = await api(`/api/customers?q=${encodeURIComponent(q)}&limit=100`);
     state.customers = data.customers;
-    renderCustomerGrid(data.customers, q);
+    renderSearchResults(data.customers, q);
   }
 
-  function renderCustomerGrid(list, query = '') {
+  function renderRecentList(list) {
+    const container = $('recentCustomerList');
+    $('recentCountBadge').textContent = list.length;
+    if (!list.length) {
+      container.innerHTML = `<p class="muted" style="padding:12px 0;">No customers yet. Click <strong>+ Add New Customer</strong> to begin.</p>`;
+      return;
+    }
+
+    container.innerHTML = list
+      .map((c) => {
+        const displayName = escapeHtml(c.name || c.phone || c.address || `Customer #${c.id}`);
+        const testTag = c.is_test ? `<span class="badge badge-test">TEST</span>` : '';
+        const customTag = c.has_custom_percent
+          ? `<span class="badge badge-rate">${c.effective_reward_percent}%</span>`
+          : '';
+        const sub = [c.phone, c.card_number].filter(Boolean).join(' • ') || c.address || 'No contact info';
+        return `
+          <button type="button" class="recent-item" data-open-customer="${c.id}">
+            <div>
+              <div class="recent-item-name">${displayName} ${testTag} ${customTag}</div>
+              <div class="recent-item-sub">${escapeHtml(sub)}</div>
+            </div>
+            <div class="recent-item-bal">${formatMoney(c.rewards_balance_pence)}</div>
+          </button>
+        `;
+      })
+      .join('');
+  }
+
+  function renderSearchResults(list, query) {
+    const box = $('searchResultsBox');
     const grid = $('customerGrid');
-    const q = String(query || '').trim();
-    $('searchCountLabel').textContent = q
-      ? `Found ${list.length} matching customer${list.length === 1 ? '' : 's'}`
-      : `Showing ${list.length} recent customers`;
-    $('resultsHeading').textContent = q ? `Search Results (${list.length})` : 'Recent Customers';
+    box.classList.remove('hidden');
+
+    $('searchCountLabel').textContent = `Found ${list.length} matching customer${list.length === 1 ? '' : 's'}`;
+    $('resultsHeading').textContent = `Search Results for "${query}" (${list.length})`;
 
     if (!list.length) {
       grid.innerHTML = `
-        <div class="card" style="grid-column:1/-1; text-align:center; padding:32px;">
+        <div class="card" style="grid-column:1/-1; text-align:center; padding:24px;">
           <h3>No matching customer found</h3>
-          <p class="muted">Try another name, phone, or address — or click <strong>+ Add New Customer</strong>.</p>
+          <p class="muted">Try another name, phone, or address — or click <strong>+ Add New Customer</strong> below.</p>
         </div>
       `;
       return;
@@ -598,45 +639,157 @@
   }
 
   // --- Analysis View ---
-  async function loadAnalysis(period = 'month') {
+  function formatLocalYmd(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function applyAnalysisPreset(preset) {
+    const now = new Date();
+    let fromDate = new Date(now);
+    let targetPeriod = state.currentPeriod;
+
+    if (preset === '30d') {
+      fromDate.setDate(fromDate.getDate() - 29);
+      targetPeriod = 'day';
+    } else if (preset === '6m') {
+      fromDate = new Date(now.getFullYear(), now.getMonth() - 6, 1);
+      targetPeriod = 'month';
+    } else if (preset === '1y') {
+      fromDate = new Date(now.getFullYear() - 1, now.getMonth(), 1);
+      targetPeriod = 'month';
+    } else if (preset === 'all') {
+      fromDate = new Date(now.getFullYear() - 2, 0, 1);
+      targetPeriod = 'year';
+    }
+
+    $('analysisFromDate').value = formatLocalYmd(fromDate);
+    $('analysisToDate').value = formatLocalYmd(now);
+    loadAnalysis(targetPeriod, true);
+  }
+
+  async function loadAnalysis(period = 'month', useDates = false) {
     state.currentPeriod = period;
     document.querySelectorAll('.seg-btn[data-period]').forEach((b) => {
       b.classList.toggle('active', b.dataset.period === period);
     });
 
-    const data = await api(`/api/analysis?period=${encodeURIComponent(period)}`);
-    $('kpiTotalPurchases').textContent = formatMoney(data.summary.total_purchase_pence);
-    $('kpiTotalEarned').textContent = formatMoney(data.summary.total_earned_pence);
-    $('kpiTotalRedeemed').textContent = formatMoney(data.summary.total_redeemed_pence);
-    $('kpiOutstanding').textContent = formatMoney(data.summary.total_outstanding_pence);
+    const params = new URLSearchParams({ period });
+    const fromVal = $('analysisFromDate').value;
+    const toVal = $('analysisToDate').value;
+    if (useDates && fromVal && toVal) {
+      params.set('from', fromVal);
+      params.set('to', toVal);
+    }
 
-    const titles = {
-      day: 'Daily Purchases & Rewards (Last 30 Days)',
-      week: 'Weekly Purchases & Rewards (Last 26 Weeks)',
-      month: 'Monthly Purchases & Rewards (Last 7 Months)',
-    };
-    $('chartTitle').textContent = titles[period] || 'Analysis';
+    try {
+      const data = await api(`/api/analysis?${params.toString()}`);
+      if (data.range) {
+        $('analysisFromDate').value = data.range.from;
+        $('analysisToDate').value = data.range.to;
+      }
 
-    renderAnalysisChart(data.series);
-    renderAnalysisTables(data.series, data.topSpenders);
+      $('kpiTotalPurchases').textContent = formatMoney(data.summary.total_purchase_pence);
+      $('kpiTotalEarned').textContent = formatMoney(data.summary.total_earned_pence);
+      $('kpiTotalRedeemed').textContent = formatMoney(data.summary.total_redeemed_pence);
+      $('kpiOutstanding').textContent = formatMoney(data.summary.total_outstanding_pence);
+
+      const periodNames = { day: 'Daily', week: 'Weekly', month: 'Monthly', year: 'Yearly' };
+      const pName = periodNames[period] || 'Period';
+      const rangeStr = data.range ? ` (${data.range.from} to ${data.range.to})` : '';
+      $('rewardsChartTitle').textContent = `${pName} Rewards Earned vs Rewards Used${rangeStr}`;
+      $('purchasesChartTitle').textContent = `${pName} Customer Purchases${rangeStr}`;
+
+      renderRewardsChart(data.series);
+      renderPurchasesChart(data.series);
+      renderAnalysisTables(data.series, data.topSpenders);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
   }
 
-  function renderAnalysisChart(series) {
-    const wrap = $('analysisChartWrap');
+  function renderRewardsChart(series) {
+    const wrap = $('rewardsChartWrap');
     if (!series.length) {
-      wrap.innerHTML = `<p class="muted">No data for this period yet.</p>`;
+      wrap.innerHTML = `<p class="muted">No data for this date range.</p>`;
       return;
     }
 
     const maxVal = Math.max(
       100,
-      ...series.map((b) => Math.max(b.purchase_pence, b.earned_pence, b.redeemed_pence))
+      ...series.map((b) => Math.max(b.earned_pence, b.redeemed_pence))
     );
 
-    const barGroupWidth = Math.max(32, Math.floor(880 / series.length));
+    const barGroupWidth = Math.max(36, Math.floor(880 / series.length));
     const width = Math.max(680, series.length * barGroupWidth + 90);
-    const height = 270;
-    const padL = 62;
+    const height = 250;
+    const padL = 64;
+    const padB = 46;
+    const padT = 18;
+    const chartH = height - padT - padB;
+    const sym = state.settings.currency_symbol || '£';
+    const showDecimals = maxVal < 2000;
+
+    let gridLines = '';
+    for (let i = 0; i <= 4; i++) {
+      const y = padT + chartH - (chartH * i) / 4;
+      const val = (maxVal * i) / 4 / 100;
+      const labelTxt = showDecimals ? val.toFixed(2) : val.toFixed(0);
+      gridLines += `
+        <line x1="${padL}" y1="${y}" x2="${width - 14}" y2="${y}" stroke="#E6DDD0" stroke-dasharray="3 3"/>
+        <text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="#6F6256">${sym}${labelTxt}</text>
+      `;
+    }
+
+    const bars = series
+      .map((b, idx) => {
+        const x0 = padL + idx * barGroupWidth + 5;
+        const innerW = Math.max(12, barGroupWidth - 10);
+        const bw = Math.max(5, Math.floor(innerW / 2) - 2);
+
+        const hEarn = (b.earned_pence / maxVal) * chartH;
+        const hRed = (b.redeemed_pence / maxVal) * chartH;
+
+        const showLabel = series.length <= 16 || idx % Math.ceil(series.length / 10) === 0;
+        const tooltip = `${b.label}: Rewards Earned ${formatMoney(b.earned_pence)}, Rewards Used ${formatMoney(b.redeemed_pence)}`;
+
+        return `
+          <g>
+            <title>${escapeHtml(tooltip)}</title>
+            <rect x="${x0}" y="${padT + chartH - hEarn}" width="${bw}" height="${Math.max(1, hEarn)}" rx="3" fill="#10B981"/>
+            <rect x="${x0 + bw + 3}" y="${padT + chartH - hRed}" width="${bw}" height="${Math.max(1, hRed)}" rx="3" fill="#0F766E"/>
+            ${
+              showLabel
+                ? `<text x="${x0 + innerW / 2}" y="${height - 16}" text-anchor="middle" font-size="10.5" fill="#6F6256">${escapeHtml(b.label)}</text>`
+                : ''
+            }
+          </g>
+        `;
+      })
+      .join('');
+
+    wrap.innerHTML = `
+      <svg viewBox="0 0 ${width} ${height}" style="width:100%; min-width:${Math.min(width, 640)}px; height:auto;">
+        ${gridLines}
+        ${bars}
+      </svg>
+    `;
+  }
+
+  function renderPurchasesChart(series) {
+    const wrap = $('purchasesChartWrap');
+    if (!series.length) {
+      wrap.innerHTML = `<p class="muted">No data for this date range.</p>`;
+      return;
+    }
+
+    const maxVal = Math.max(100, ...series.map((b) => b.purchase_pence));
+    const barGroupWidth = Math.max(36, Math.floor(880 / series.length));
+    const width = Math.max(680, series.length * barGroupWidth + 90);
+    const height = 220;
+    const padL = 64;
     const padB = 46;
     const padT = 18;
     const chartH = height - padT - padB;
@@ -654,26 +807,19 @@
 
     const bars = series
       .map((b, idx) => {
-        const x0 = padL + idx * barGroupWidth + 4;
-        const innerW = Math.max(12, barGroupWidth - 8);
-        const bw = Math.max(4, Math.floor(innerW / 3) - 1);
-
+        const x0 = padL + idx * barGroupWidth + 6;
+        const bw = Math.max(8, barGroupWidth - 12);
         const hPur = (b.purchase_pence / maxVal) * chartH;
-        const hEarn = (b.earned_pence / maxVal) * chartH;
-        const hRed = (b.redeemed_pence / maxVal) * chartH;
-
-        const showLabel = series.length <= 14 || idx % Math.ceil(series.length / 10) === 0;
-        const tooltip = `${b.label}: Spend ${formatMoney(b.purchase_pence)}, Earned ${formatMoney(b.earned_pence)}, Used ${formatMoney(b.redeemed_pence)}`;
+        const showLabel = series.length <= 16 || idx % Math.ceil(series.length / 10) === 0;
+        const tooltip = `${b.label}: Purchases ${formatMoney(b.purchase_pence)} (${b.tx_count} transactions)`;
 
         return `
           <g>
             <title>${escapeHtml(tooltip)}</title>
-            <rect x="${x0}" y="${padT + chartH - hPur}" width="${bw}" height="${Math.max(1, hPur)}" rx="2" fill="#D97706"/>
-            <rect x="${x0 + bw + 1}" y="${padT + chartH - hEarn}" width="${bw}" height="${Math.max(1, hEarn)}" rx="2" fill="#10B981"/>
-            <rect x="${x0 + (bw + 1) * 2}" y="${padT + chartH - hRed}" width="${bw}" height="${Math.max(1, hRed)}" rx="2" fill="#0F766E"/>
+            <rect x="${x0}" y="${padT + chartH - hPur}" width="${bw}" height="${Math.max(1, hPur)}" rx="3" fill="#D97706"/>
             ${
               showLabel
-                ? `<text x="${x0 + innerW / 2}" y="${height - 16}" text-anchor="middle" font-size="10.5" fill="#6F6256">${escapeHtml(b.label)}</text>`
+                ? `<text x="${x0 + bw / 2}" y="${height - 16}" text-anchor="middle" font-size="10.5" fill="#6F6256">${escapeHtml(b.label)}</text>`
                 : ''
             }
           </g>
@@ -800,6 +946,7 @@
       });
       state.settings = data.settings;
       syncCurrencySymbols();
+      await loadBootstrap();
       showToast('Store settings saved!');
     } catch (err) {
       showToast(err.message, 'error');
@@ -1059,9 +1206,25 @@
     });
     $('verifyOverrideBtn').addEventListener('click', verifyOverrideCode);
 
-    // Analysis tabs
+    // Analysis tabs & date range controls
     document.querySelectorAll('.seg-btn[data-period]').forEach((btn) => {
-      btn.addEventListener('click', () => loadAnalysis(btn.dataset.period));
+      btn.addEventListener('click', () => loadAnalysis(btn.dataset.period, false));
+    });
+    $('applyDateRangeBtn').addEventListener('click', () => {
+      loadAnalysis(state.currentPeriod, true);
+    });
+    $('analysisFromDate').addEventListener('change', () => {
+      if ($('analysisFromDate').value && $('analysisToDate').value) {
+        loadAnalysis(state.currentPeriod, true);
+      }
+    });
+    $('analysisToDate').addEventListener('change', () => {
+      if ($('analysisFromDate').value && $('analysisToDate').value) {
+        loadAnalysis(state.currentPeriod, true);
+      }
+    });
+    document.querySelectorAll('[data-range-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => applyAnalysisPreset(btn.dataset.rangePreset));
     });
 
     // Setup actions

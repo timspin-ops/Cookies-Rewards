@@ -68,79 +68,81 @@
 
       <!-- VIEW: HOME / FIND -->
       <section id="view-home" class="view active">
-        <div class="hero-cards">
-          <!-- FIND CARD -->
-          <div class="card hero-card hero-find">
-            <div class="card-head">
-              <div>
-                <span class="eyebrow">Step 1 • Look Up Account</span>
-                <h1>FIND Customer</h1>
+        <div class="home-split">
+          <!-- LEFT COLUMN: FIND & ADD -->
+          <div class="home-left">
+            <!-- FIND CARD -->
+            <div class="card hero-card hero-find">
+              <div class="card-head">
+                <div>
+                  <span class="eyebrow">Step 1 • Look Up Account</span>
+                  <h1>FIND Customer</h1>
+                </div>
+                <span class="card-badge-icon">🔍</span>
               </div>
-              <span class="card-badge-icon">🔍</span>
+              <p class="card-desc">
+                Search by <strong>Name</strong>, <strong>Telephone</strong>, <strong>Address</strong>, or <strong>Swipe Loyalty Card</strong>.
+              </p>
+              <div class="search-row">
+                <input
+                  id="searchInput"
+                  class="input-xl"
+                  type="search"
+                  placeholder="Type name, phone, address, or swipe card..."
+                  autocomplete="off"
+                  autofocus
+                />
+                <button id="clearSearchBtn" class="btn btn-ghost hidden" type="button">Clear</button>
+              </div>
+              <div class="search-meta">
+                <span id="searchCountLabel">Type above to search all customers</span>
+                <span class="swiper-hint" id="swiperStatusChip">💳 Card Swiper Ready</span>
+              </div>
+
+              <!-- Search Results appear right here when searching -->
+              <div id="searchResultsBox" class="search-results-inline hidden">
+                <div class="results-inline-head">
+                  <strong id="resultsHeading">Search Results</strong>
+                </div>
+                <div id="customerGrid" class="customer-grid"></div>
+              </div>
             </div>
-            <p class="card-desc">
-              Search by <strong>Name</strong>, <strong>Telephone</strong>, <strong>Address</strong>, or <strong>Swipe Loyalty Card</strong>.
-            </p>
-            <div class="search-row">
-              <input
-                id="searchInput"
-                class="input-xl"
-                type="search"
-                placeholder="Type name, phone, address, or swipe card..."
-                autocomplete="off"
-                autofocus
-              />
-              <button id="clearSearchBtn" class="btn btn-ghost hidden" type="button">Clear</button>
-            </div>
-            <div class="search-meta">
-              <span id="searchCountLabel">Showing recent customers</span>
-              <span class="swiper-hint" id="swiperStatusChip">💳 Card Swiper Ready</span>
+
+            <!-- ADD CUSTOMER CARD (Clean, no confusing sales tally) -->
+            <div class="card hero-card hero-add">
+              <div class="card-head">
+                <div>
+                  <span class="eyebrow">New Shopper or Old Book Transfer</span>
+                  <h2>ADD New Customer</h2>
+                </div>
+                <span class="card-badge-icon">🐾</span>
+              </div>
+              <p class="card-desc">
+                Set up a new account (at least 1 contact field required) and optionally transfer an existing rewards balance from the old system.
+              </p>
+              <button id="heroAddCustomerBtn" class="btn btn-primary btn-xl btn-block" type="button">
+                ➕ ADD NEW CUSTOMER
+              </button>
             </div>
           </div>
 
-          <!-- ADD CUSTOMER & QUICK STATS CARD -->
-          <div class="card hero-card hero-add">
-            <div class="card-head">
-              <div>
-                <span class="eyebrow">New Shopper or Old Book Transfer</span>
-                <h2>ADD Customer</h2>
+          <!-- RIGHT COLUMN: RECENT CUSTOMERS LIST -->
+          <aside class="home-right">
+            <div class="card recent-panel">
+              <div class="recent-panel-head">
+                <div>
+                  <span class="eyebrow">Quick Access</span>
+                  <h2>Recent Customers</h2>
+                </div>
+                <span id="recentCountBadge" class="rate-pill">0</span>
               </div>
-              <span class="card-badge-icon">🐾</span>
-            </div>
-            <p class="card-desc">
-              Set up a new account (at least 1 contact field required) and optionally transfer an existing balance from the old system.
-            </p>
-            <button id="heroAddCustomerBtn" class="btn btn-primary btn-xl btn-block" type="button">
-              ➕ ADD NEW CUSTOMER
-            </button>
-
-            <div class="mini-stats-row">
-              <div class="mini-stat">
-                <span class="mini-stat-label">Today's Sales</span>
-                <strong id="homeTodaySales">£0.00</strong>
-              </div>
-              <div class="mini-stat">
-                <span class="mini-stat-label">Today's Rewards</span>
-                <strong id="homeTodayRewards">£0.00</strong>
-              </div>
-              <div class="mini-stat">
-                <span class="mini-stat-label">Customers</span>
-                <strong id="homeTotalCustomers">0</strong>
+              <div id="recentCustomerList" class="recent-list"></div>
+              <div class="recent-panel-foot">
+                <button id="homeGoAnalysisBtn" class="btn btn-soft btn-sm" type="button">📊 Analysis</button>
+                <button id="homeGoBackupBtn" class="btn btn-soft btn-sm" type="button">💾 Backup &amp; Export</button>
               </div>
             </div>
-          </div>
-        </div>
-
-        <!-- Customer Results Grid -->
-        <div class="results-section">
-          <div class="section-header">
-            <h2 id="resultsHeading">Customers</h2>
-            <div class="results-actions">
-              <button id="homeGoAnalysisBtn" class="btn btn-soft btn-sm" type="button">📊 View Analysis</button>
-              <button id="homeGoBackupBtn" class="btn btn-soft btn-sm" type="button">💾 Backup & Export</button>
-            </div>
-          </div>
-          <div id="customerGrid" class="customer-grid"></div>
+          </aside>
         </div>
       </section>
 
@@ -306,18 +308,36 @@
         <div class="page-head-row">
           <div>
             <h1>Rewards &amp; Sales Analysis</h1>
-            <p class="muted">Track customer purchases, rewards earned, and discounts redeemed by Day, Week, or Month.</p>
+            <p class="muted">Compare Rewards Earned vs Rewards Used and total purchases by Day, Week, Month, or Year.</p>
           </div>
           <div class="segmented" role="tablist" aria-label="Analysis Period">
-            <button class="seg-btn" data-period="day" type="button">Day (30d)</button>
-            <button class="seg-btn" data-period="week" type="button">Week (26w)</button>
-            <button class="seg-btn active" data-period="month" type="button">Month (7m)</button>
+            <button class="seg-btn" data-period="day" type="button">Days</button>
+            <button class="seg-btn" data-period="week" type="button">Weeks</button>
+            <button class="seg-btn active" data-period="month" type="button">Months</button>
+            <button class="seg-btn" data-period="year" type="button">Years</button>
+          </div>
+        </div>
+
+        <!-- Date Range Selector -->
+        <div class="card analysis-controls-bar">
+          <div class="date-range-group">
+            <label for="analysisFromDate">From</label>
+            <input id="analysisFromDate" class="input-date" type="date" />
+            <label for="analysisToDate">To</label>
+            <input id="analysisToDate" class="input-date" type="date" />
+            <button id="applyDateRangeBtn" class="btn btn-primary btn-sm" type="button">Apply Range</button>
+          </div>
+          <div class="preset-chips">
+            <button class="btn btn-soft btn-sm" data-range-preset="30d" type="button">Last 30 Days</button>
+            <button class="btn btn-soft btn-sm" data-range-preset="6m" type="button">Last 6 Months</button>
+            <button class="btn btn-soft btn-sm" data-range-preset="1y" type="button">Last 12 Months</button>
+            <button class="btn btn-soft btn-sm" data-range-preset="all" type="button">All Time</button>
           </div>
         </div>
 
         <div class="kpi-grid">
           <div class="card kpi-card">
-            <span class="kpi-label">Total Purchases Recorded</span>
+            <span class="kpi-label">Purchases in Range</span>
             <strong id="kpiTotalPurchases" class="kpi-val">£0.00</strong>
           </div>
           <div class="card kpi-card">
@@ -325,25 +345,36 @@
             <strong id="kpiTotalEarned" class="kpi-val text-amber">£0.00</strong>
           </div>
           <div class="card kpi-card">
-            <span class="kpi-label">Rewards Redeemed at Till</span>
+            <span class="kpi-label">Rewards Used at Till</span>
             <strong id="kpiTotalRedeemed" class="kpi-val text-teal">£0.00</strong>
           </div>
           <div class="card kpi-card">
-            <span class="kpi-label">Unspent Balance Liability</span>
+            <span class="kpi-label">Current Unspent Liability</span>
             <strong id="kpiOutstanding" class="kpi-val">£0.00</strong>
           </div>
         </div>
 
+        <!-- Chart 1: Rewards Earned vs Rewards Used (own scale!) -->
         <div class="card chart-card">
           <div class="section-header">
-            <h2 id="chartTitle">Monthly Spend &amp; Rewards</h2>
+            <h2 id="rewardsChartTitle">Rewards Earned vs Rewards Used</h2>
             <div class="chart-legend">
-              <span class="leg-item"><span class="dot dot-spend"></span>Purchases</span>
               <span class="leg-item"><span class="dot dot-earned"></span>Rewards Earned</span>
               <span class="leg-item"><span class="dot dot-redeemed"></span>Rewards Used</span>
             </div>
           </div>
-          <div id="analysisChartWrap" class="chart-wrap"></div>
+          <div id="rewardsChartWrap" class="chart-wrap"></div>
+        </div>
+
+        <!-- Chart 2: Customer Purchases (own scale!) -->
+        <div class="card chart-card">
+          <div class="section-header">
+            <h2 id="purchasesChartTitle">Customer Purchases</h2>
+            <div class="chart-legend">
+              <span class="leg-item"><span class="dot dot-spend"></span>Purchases</span>
+            </div>
+          </div>
+          <div id="purchasesChartWrap" class="chart-wrap"></div>
         </div>
 
         <div class="analysis-tables-grid">
@@ -352,7 +383,7 @@
             <div id="analysisBreakdownTable" class="table-wrap"></div>
           </div>
           <div class="card">
-            <h2>Top Customers (Click to Open)</h2>
+            <h2>Top Customers in Range (Click to Open)</h2>
             <div id="topCustomersTable" class="table-wrap"></div>
           </div>
         </div>
