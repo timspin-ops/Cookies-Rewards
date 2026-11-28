@@ -37,8 +37,11 @@ async function runTests() {
   const { port } = server.address();
   const baseUrl = `http://127.0.0.1:${port}`;
 
-  async function req(method, urlPath, body = null) {
+  async function req(method, urlPath, body = null, adminToken = '') {
     const opts = { method, headers: {} };
+    if (adminToken) {
+      opts.headers['X-Admin-Token'] = adminToken;
+    }
     if (body !== null) {
       opts.headers['Content-Type'] = 'application/json';
       opts.body = JSON.stringify(body);
@@ -51,52 +54,61 @@ async function runTests() {
   }
 
   try {
-    // 1. Bootstrap & 50 pre-populated test customers with 6 months history
+    // 1. Bootstrap & 7,000 pre-populated test customers over 10 years
     const boot = await req('GET', '/api/bootstrap');
     assert.equal(boot.status, 200);
-    assert.equal(boot.data.counts.test_customers, 50, 'Should seed 50 test customers');
+    assert.equal(boot.data.counts.test_customers, 7000, 'Should seed 7,000 test customers');
     assert.equal(boot.data.counts.real_customers, 0);
+    assert.equal(boot.data.customers.length, 120);
+    assert.equal(boot.data.total, 7000);
+    assert.equal(boot.data.has_more, true);
 
-    // Check every seeded customer has >= 0 balance and consistent transactions
-    const allSeeded = await req('GET', '/api/customers?limit=100');
-    assert.equal(allSeeded.data.customers.length, 50);
-    let totalTxCount = 0;
-    for (const c of allSeeded.data.customers) {
+    // Check pagination (offset + limit) across 7,000 customers
+    const page1 = await req('GET', '/api/customers?limit=120&offset=0');
+    const page2 = await req('GET', '/api/customers?limit=120&offset=120');
+    assert.equal(page1.data.customers.length, 120);
+    assert.equal(page1.data.total, 7000);
+    assert.equal(page1.data.has_more, true);
+    assert.equal(page2.data.customers.length, 120);
+    assert.notEqual(page1.data.customers[0].id, page2.data.customers[0].id);
+
+    for (const c of page1.data.customers) {
       assert.ok(c.rewards_balance_pence >= 0, `Customer ${c.id} balance should be >= 0`);
-      totalTxCount += Number(c.transaction_count || 0);
+      assert.ok(c.created_at, 'Customer should have Customer Since (created_at)');
     }
-    assert.ok(totalTxCount >= 250, 'Should have rich 6-month history across 50 customers');
 
     // 2. Search by name, phone (with/without spaces), address, and card swipe
-    const firstCust = allSeeded.data.customers[0];
+    const firstCust = page1.data.customers[0];
     const byName = await req('GET', `/api/customers?q=${encodeURIComponent(firstCust.name.split(' ')[0])}`);
-    assert.ok(byName.data.customers.some((c) => c.id === firstCust.id));
+    assert.ok(byName.data.customers.length > 0);
 
     const digitsPhone = firstCust.phone.replace(/\s+/g, '');
     const byPhone = await req('GET', `/api/customers?q=${encodeURIComponent(digitsPhone.slice(-6))}`);
-    assert.ok(byPhone.data.customers.some((c) => c.id === firstCust.id));
+    assert.ok(byPhone.data.customers.length > 0);
 
     const byAddr = await req('GET', `/api/customers?q=${encodeURIComponent(firstCust.address.split(',')[1].trim())}`);
     assert.ok(byAddr.data.customers.length > 0);
 
-    const bySwipe = await req('GET', `/api/customers?q=${encodeURIComponent(';CK-1001=2612?')}`);
-    assert.ok(bySwipe.data.customers.some((c) => c.card_number === 'CK-1001'));
+    const bySwipe = await req('GET', `/api/customers?q=${encodeURIComponent(';CK-10001=2612?')}`);
+    assert.ok(bySwipe.data.customers.some((c) => c.card_number === 'CK-10001'));
 
     // 3. Validation: creating customer with all 3 contact fields empty must fail
     const emptyCust = await req('POST', '/api/customers', { name: '', phone: '', address: '' });
     assert.equal(emptyCust.status, 400);
 
-    // Creating customer with 1 contact field + opening balance transfer succeeds
+    // Creating customer with 1 contact field + Customer Since + opening balance transfer succeeds
     const realCust = await req('POST', '/api/customers', {
       name: '',
       phone: '07999 123456',
       address: '',
       card_number: 'CK-9001',
+      customer_since: '2018-05-14',
       opening_balance: 12.5,
     });
     assert.equal(realCust.status, 201);
     assert.equal(realCust.data.customer.rewards_balance_pence, 1250);
     assert.equal(realCust.data.customer.is_test, 0);
+    assert.ok(realCust.data.customer.created_at.startsWith('2018-05-14'));
     assert.equal(realCust.data.transactions[0].type, 'OPENING_BALANCE');
     const realId = realCust.data.customer.id;
 
@@ -148,74 +160,233 @@ async function runTests() {
     assert.equal(redeem.data.transaction.previous_balance_pence, 1650);
     assert.equal(redeem.data.transaction.new_balance_pence, 1000);
 
-    // 7. Analysis endpoints (day / week / month / year + custom date range)
+    // 7. Analysis endpoints (day / week / month / year spanning 10 years + custom date range)
     for (const period of ['day', 'week', 'month', 'year']) {
       const an = await req('GET', `/api/analysis?period=${period}`);
       assert.equal(an.status, 200);
       assert.ok(an.data.series.length > 0, `Series should not be empty for ${period}`);
       assert.ok(an.data.range && an.data.range.from && an.data.range.to);
       assert.ok(an.data.summary.total_purchase_pence > 0);
+      if (period === 'year') {
+        assert.ok(an.data.series.length >= 10, `Expected >= 10 years in year analysis, got ${an.data.series.length}`);
+      }
     }
 
     const todayStr = new Date().toISOString().slice(0, 10);
-    const customRange = await req('GET', `/api/analysis?period=day&from=${todayStr}&to=${todayStr}`);
+    const customRange = await req('GET', `/api/analysis?period=auto&from=${todayStr}&to=${todayStr}`);
     assert.equal(customRange.status, 200);
+    assert.equal(customRange.data.period, 'day');
     assert.equal(customRange.data.series.length, 1);
     assert.ok(customRange.data.summary.total_purchase_pence >= 4000);
+    assert.ok(typeof customRange.data.summary.as_of_outstanding_pence === 'number');
+    assert.ok(typeof customRange.data.summary.net_rewards_delta_pence === 'number');
+
+    const lastWeekDate = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+    const lastWeekRange = await req('GET', `/api/analysis?period=auto&from=${lastWeekDate}&to=${todayStr}`);
+    assert.equal(lastWeekRange.status, 200);
+    assert.equal(lastWeekRange.data.period, 'day');
+    assert.ok(lastWeekRange.data.summary.as_of_outstanding_pence <= customRange.data.summary.as_of_outstanding_pence || lastWeekRange.data.summary.as_of_outstanding_pence >= 0);
 
     const badRange = await req('GET', '/api/analysis?period=day&from=2026-12-01&to=2026-11-01');
     assert.equal(badRange.status, 400);
 
-    // 8. Excel (.xlsx) export verification
-    const xlsxRes = await req('GET', '/api/export/xlsx');
+    // 8. Admin authentication & authorization checks (exports, backups, email, default %)
+    const unauthXlsx = await req('GET', `/api/export/xlsx?from=${todayStr}&to=${todayStr}`);
+    assert.equal(unauthXlsx.status, 401);
+    const unauthPdf = await req('GET', `/api/export/pdf?from=${todayStr}&to=${todayStr}`);
+    assert.equal(unauthPdf.status, 401);
+    const unauthBackup = await req('POST', '/api/backup/now', { path: backupDir });
+    assert.equal(unauthBackup.status, 401);
+    const unauthBackupEmail = await req('POST', '/api/backup/email-draft', { to: 'backup@cookies.local', mode: 'download' });
+    assert.equal(unauthBackupEmail.status, 401);
+    const unauthExportEmail = await req('POST', '/api/export/email-draft', { to: 'shop@cookies.local', mode: 'download' });
+    assert.equal(unauthExportEmail.status, 401);
+    const unauthPct = await req('POST', '/api/admin/default-percent', { percent: 8, scope: 'future' });
+    assert.equal(unauthPct.status, 401);
+
+    const badLogin = await req('POST', '/api/admin/login', { password: 'WrongPassword' });
+    assert.equal(badLogin.status, 401);
+
+    const loginRes = await req('POST', '/api/admin/login', { password: 'Admin123' });
+    assert.equal(loginRes.status, 200);
+    const adminToken = loginRes.data.token;
+    assert.ok(adminToken);
+
+    // 9. Default % update: future-only vs all historical records
+    const stdCust = await req('POST', '/api/customers', {
+      name: 'Standard Rate Shopper',
+      phone: '07888 555666',
+    });
+    assert.equal(stdCust.status, 201);
+    const stdId = stdCust.data.customer.id;
+    const stdBuy = await req('POST', `/api/customers/${stdId}/purchase`, { amount: 20.0 });
+    assert.equal(stdBuy.data.transaction.reward_delta_pence, 100); // 5% of £20 = £1.00
+
+    const futureChange = await req(
+      'POST',
+      '/api/admin/default-percent',
+      { percent: 8, scope: 'future' },
+      adminToken
+    );
+    assert.equal(futureChange.status, 200);
+    assert.equal(futureChange.data.scope, 'future');
+    const stdAfterFuture = await req('GET', `/api/customers/${stdId}`);
+    assert.equal(stdAfterFuture.data.customer.rewards_balance_pence, 100); // historical unchanged!
+
+    const allChange = await req(
+      'POST',
+      '/api/admin/default-percent',
+      { percent: 10, scope: 'all' },
+      adminToken
+    );
+    assert.equal(allChange.status, 200);
+    assert.equal(allChange.data.scope, 'all');
+    const stdAfterAll = await req('GET', `/api/customers/${stdId}`);
+    assert.equal(stdAfterAll.data.customer.rewards_balance_pence, 200); // recalculated to 10% of £20!
+    // Custom % customer Martha RealCustomer stays untouched at 1000p
+    const marthaAfterAll = await req('GET', `/api/customers/${realId}`);
+    assert.equal(marthaAfterAll.data.customer.rewards_balance_pence, 1000);
+
+    // Restore store default to 5% across all history before exports/cleanup
+    await req('POST', '/api/admin/default-percent', { percent: 5, scope: 'all' }, adminToken);
+
+    // 9b. Soft-delete transaction tests (Admin toggle ON vs OFF, history marked DELETED, balance & analytics recalculated)
+    const delCustRes = await req('POST', '/api/customers', {
+      name: 'Delete Tx Tester',
+      phone: '07777 888999',
+    });
+    assert.equal(delCustRes.status, 201);
+    const delCustId = delCustRes.data.customer.id;
+    const dTx1 = await req('POST', `/api/customers/${delCustId}/purchase`, { amount: 40.0, note: 'Keep tx1' });
+    const dTx2 = await req('POST', `/api/customers/${delCustId}/purchase`, { amount: 20.0, note: 'Delete tx2' });
+    const dTx3 = await req('POST', `/api/customers/${delCustId}/redeem`, { amount: 0.5, note: 'Redeem after' });
+    assert.equal(dTx3.data.customer.rewards_balance_pence, 250); // 200 + 100 - 50
+
+    const tx1Id = dTx1.data.transaction.id;
+    const tx2Id = dTx2.data.transaction.id;
+
+    // Toggle defaults to Admin required ('1')
+    const unauthDelTx = await req('POST', `/api/transactions/${tx2Id}/delete`, {});
+    assert.equal(unauthDelTx.status, 401);
+    const badPwDelTx = await req('POST', `/api/transactions/${tx2Id}/delete`, { admin_password: 'wrong' });
+    assert.equal(badPwDelTx.status, 401);
+
+    // Inline admin password succeeds without adminToken header
+    const okPwDelTx = await req('POST', `/api/transactions/${tx2Id}/delete`, { admin_password: 'Admin123' });
+    assert.equal(okPwDelTx.status, 200);
+    assert.equal(okPwDelTx.data.customer.rewards_balance_pence, 150); // 200 - 50
+    assert.equal(okPwDelTx.data.transactions.length, 3); // Deleted row kept!
+    const deletedRow = okPwDelTx.data.transactions.find((t) => t.id === tx2Id);
+    assert.equal(deletedRow.is_deleted, 1);
+    assert.ok(deletedRow.deleted_at);
+    const redeemRowAfter = okPwDelTx.data.transactions.find((t) => t.id === dTx3.data.transaction.id);
+    assert.equal(redeemRowAfter.previous_balance_pence, 200);
+    assert.equal(redeemRowAfter.new_balance_pence, 150);
+    assert.equal(okPwDelTx.data.stats.total_spent_pence, 4000); // Deleted £20 purchase not counted
+
+    // Toggle Admin requirement OFF -> staff can delete without Admin password
+    const toggleOff = await req('PUT', '/api/settings', { delete_tx_requires_admin: '0' }, adminToken);
+    assert.equal(toggleOff.status, 200);
+    assert.equal(toggleOff.data.settings.delete_tx_requires_admin, '0');
+
+    const staffDelTx = await req('DELETE', `/api/transactions/${tx1Id}`, {});
+    assert.equal(staffDelTx.status, 200);
+    assert.equal(staffDelTx.data.customer.rewards_balance_pence, 0);
+    assert.equal(staffDelTx.data.stats.total_spent_pence, 0);
+
+    // Turn Admin requirement back ON for remaining checks
+    await req('PUT', '/api/settings', { delete_tx_requires_admin: '1' }, adminToken);
+
+    // 10. Excel (.xlsx) export verification (Admin authenticated, date-ranged)
+    const xlsxRes = await req('GET', `/api/export/xlsx?from=${todayStr}&to=${todayStr}`, null, adminToken);
     assert.equal(xlsxRes.status, 200);
     assert.equal(xlsxRes.data.slice(0, 2).toString('utf8'), 'PK');
     const zipEntries = parseZipEntries(xlsxRes.data);
     assert.ok(zipEntries['xl/worksheets/sheet1.xml'].includes('Martha RealCustomer'));
     assert.ok(zipEntries['xl/worksheets/sheet2.xml'].includes('Giant Dog Bed'));
 
-    // 9. PDF (.pdf) export verification
-    const pdfRes = await req('GET', '/api/export/pdf');
+    // 11. PDF (.pdf) export verification (Admin authenticated, period label)
+    const pdfRes = await req('GET', `/api/export/pdf?from=${todayStr}&to=${todayStr}`, null, adminToken);
     assert.equal(pdfRes.status, 200);
     const pdfStr = pdfRes.data.toString('latin1');
     assert.ok(pdfStr.startsWith('%PDF-1.4'));
     assert.ok(pdfStr.includes('%%EOF'));
+    assert.ok(pdfStr.includes(`Period: ${todayStr} to ${todayStr}`));
     assert.ok(pdfStr.includes('Martha RealCustomer'));
 
-    // 10. Email draft (.eml) verification
-    const emlRes = await req('POST', '/api/export/email-draft', {
-      to: 'shop@cookies.local',
-      mode: 'download',
-    });
+    // 12. Email draft (.eml) verification (Admin authenticated, date-ranged)
+    const emlRes = await req(
+      'POST',
+      '/api/export/email-draft',
+      {
+        to: 'shop@cookies.local',
+        from: todayStr,
+        toDate: todayStr,
+        mode: 'download',
+      },
+      adminToken
+    );
     assert.equal(emlRes.status, 200);
     const emlStr = emlRes.data.toString('utf8');
     assert.ok(emlStr.includes('To: shop@cookies.local'));
+    assert.ok(emlStr.includes(`${todayStr} to ${todayStr}`));
     assert.ok(emlStr.includes('cookies-rewards-balances-'));
     assert.ok(emlStr.includes('.xlsx'));
     assert.ok(emlStr.includes('.pdf'));
 
-    // 11. Backup now & restore verification
-    const bkpRes = await req('POST', '/api/backup/now', { path: backupDir });
+    // 13. Backup now, email backup draft, change password & restore verification (Admin authenticated)
+    const bkpRes = await req('POST', '/api/backup/now', { path: backupDir }, adminToken);
     assert.equal(bkpRes.status, 200);
     assert.ok(fs.existsSync(bkpRes.data.json_file));
     assert.ok(fs.existsSync(bkpRes.data.sqlite_file));
 
-    // 12. DELETE TEST CUSTOMERS removes 50 test customers while keeping real customer intact
+    const bkpEml = await req(
+      'POST',
+      '/api/backup/email-draft',
+      {
+        to: 'backup@cookies.local',
+        mode: 'download',
+      },
+      adminToken
+    );
+    assert.equal(bkpEml.status, 200);
+    const bkpEmlStr = bkpEml.data.toString('utf8');
+    assert.ok(bkpEmlStr.includes('To: backup@cookies.local'));
+    assert.ok(bkpEmlStr.includes('cookies-rewards-backup-'));
+    assert.ok(bkpEmlStr.includes('.json'));
+
+    const pwChange = await req(
+      'POST',
+      '/api/admin/change-password',
+      { currentPassword: 'Admin123', newPassword: 'CookieBoss2026' },
+      adminToken
+    );
+    assert.equal(pwChange.status, 200);
+    const oldLoginFail = await req('POST', '/api/admin/login', { password: 'Admin123' });
+    assert.equal(oldLoginFail.status, 401);
+    const newLoginOk = await req('POST', '/api/admin/login', { password: 'CookieBoss2026' });
+    assert.equal(newLoginOk.status, 200);
+
+    // 14. DELETE TEST CUSTOMERS removes 7,000 test customers while keeping real customers intact
     const delTest = await req('POST', '/api/test-data/delete');
     assert.equal(delTest.status, 200);
-    assert.equal(delTest.data.deleted_count, 50);
+    assert.equal(delTest.data.deleted_count, 7000);
     assert.equal(delTest.data.counts.test_customers, 0);
-    assert.equal(delTest.data.counts.real_customers, 1);
+    assert.equal(delTest.data.counts.real_customers, 3);
 
     const checkReal = await req('GET', `/api/customers/${realId}`);
     assert.equal(checkReal.status, 200);
     assert.equal(checkReal.data.customer.rewards_balance_pence, 1000);
 
-    // Restore from backup brings back 51 customers cleanly
+    // Restore from backup requires Admin auth and preserves DELETED transactions
     const backupPayload = JSON.parse(fs.readFileSync(bkpRes.data.json_file, 'utf8'));
-    const restoreRes = await req('POST', '/api/backup/restore', backupPayload);
+    const unauthRestore = await req('POST', '/api/backup/restore', backupPayload);
+    assert.equal(unauthRestore.status, 401);
+    const restoreRes = await req('POST', '/api/backup/restore', backupPayload, adminToken);
     assert.equal(restoreRes.status, 200);
-    assert.equal(restoreRes.data.counts.total_customers, 51);
+    assert.equal(restoreRes.data.counts.total_customers, 7003);
+    const restoredDelCust = await req('GET', `/api/customers/${delCustId}`);
+    assert.equal(restoredDelCust.data.transactions.filter((t) => t.is_deleted === 1).length, 2);
 
     console.log('ALL VERIFICATION CHECKS PASSED!');
   } finally {

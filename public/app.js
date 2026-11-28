@@ -5,6 +5,7 @@
       currency_symbol: '£',
       shop_name: 'Cookies Pet Shop',
       card_swiper_enabled: '1',
+      delete_tx_requires_admin: '1',
     },
     counts: {
       total_customers: 0,
@@ -13,11 +14,20 @@
       total_outstanding_pence: 0,
     },
     customers: [],
+    pageLimit: 120,
+    pageOffset: 0,
+    totalMatching: 0,
+    hasMore: false,
     currentCustomerData: null,
-    currentPeriod: 'month',
+    currentPeriod: 'auto',
+    activeAnalysisPreset: '30d',
+    analysisInitialized: false,
     overrideUnlocked: false,
     unlockedCode: '',
     lastReceiptTxId: null,
+    pendingDeleteTxId: null,
+    adminToken: '',
+    adminUnlocked: false,
   };
 
   // --- Helpers ---
@@ -37,7 +47,22 @@
     const sym = state.settings.currency_symbol || '£';
     const num = Number(pence || 0);
     const sign = num < 0 ? '-' : '';
-    return `${sign}${sym}${(Math.abs(num) / 100).toFixed(2)}`;
+    const formatted = (Math.abs(num) / 100).toLocaleString('en-GB', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    return `${sign}${sym}${formatted}`;
+  }
+
+  function formatDateOnly(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
   }
 
   function formatDateTime(iso) {
@@ -75,13 +100,19 @@
   }
 
   async function api(url, options = {}) {
+    const extraHeaders = state.adminToken ? { 'X-Admin-Token': state.adminToken } : {};
     const res = await fetch(url, {
-      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+      headers: { 'Content-Type': 'application/json', ...extraHeaders, ...(options.headers || {}) },
       ...options,
     });
     const contentType = res.headers.get('content-type') || '';
     const data = contentType.includes('application/json') ? await res.json() : await res.text();
     if (!res.ok) {
+      if (res.status === 401 && state.adminUnlocked && url !== '/api/admin/login') {
+        state.adminToken = '';
+        state.adminUnlocked = false;
+        syncAdminUi();
+      }
       throw new Error((data && data.error) || `Request failed (${res.status})`);
     }
     return data;
@@ -96,18 +127,29 @@
     $('shopSubtitle').textContent = `${state.settings.shop_name || 'Cookies Pet Shop'} • Local Counter System`;
   }
 
+  function syncStickyOffset() {
+    const topbar = document.querySelector('.topbar');
+    if (topbar) {
+      document.documentElement.style.setProperty('--topbar-height', `${topbar.offsetHeight}px`);
+    }
+  }
+
   function syncDemoBanner() {
     const testCount = Number(state.counts.test_customers || 0);
     const banner = $('demoBanner');
     if (testCount > 0) {
       banner.classList.remove('hidden');
-      $('demoBannerMsg').textContent = `${testCount} test customers loaded with 6 months of sample history for demonstration.`;
+      $('demoBannerMsg').textContent = `${testCount.toLocaleString()} test customers loaded with 10 years of sample history for demonstration.`;
     } else {
       banner.classList.add('hidden');
     }
     $('setupTestCount').textContent = testCount;
     $('setupRealCount').textContent = Number(state.counts.real_customers || 0);
+    if ($('setupTestPill')) {
+      $('setupTestPill').textContent = testCount > 0 ? `${testCount.toLocaleString()} Test` : 'Clean (0 Test)';
+    }
     $('confirmTestCount').textContent = testCount;
+    syncStickyOffset();
   }
 
   // --- Navigation ---
@@ -123,7 +165,12 @@
     if (viewName === 'home') {
       refreshCustomers($('searchInput').value);
     } else if (viewName === 'analysis') {
-      loadAnalysis(state.currentPeriod);
+      if (!state.analysisInitialized) {
+        state.analysisInitialized = true;
+        applyAnalysisPreset('30d');
+      } else {
+        loadAnalysis($('analysisGroupBy').value || 'auto', true);
+      }
     } else if (viewName === 'setup') {
       loadSetupView();
     }
@@ -134,7 +181,6 @@
     const data = await api('/api/bootstrap');
     state.settings = data.settings;
     state.counts = data.counts;
-    state.customers = data.customers;
     syncCurrencySymbols();
     syncDemoBanner();
 
@@ -145,54 +191,91 @@
     if (q) {
       await refreshCustomers(q);
     } else {
-      renderRightCustomerList(data.customers, '');
+      state.customers = data.customers;
+      state.totalMatching = Number(data.total ?? data.customers.length);
+      state.hasMore = Boolean(data.has_more);
+      state.pageOffset = data.customers.length;
+      renderCustomerMatrix('');
     }
   }
 
   let searchTimer = null;
-  async function refreshCustomers(query = '') {
+  async function refreshCustomers(query = '', append = false) {
     const q = String(query || '').trim();
     $('clearSearchBtn').classList.toggle('hidden', !q);
-    const data = await api(`/api/customers?q=${encodeURIComponent(q)}&limit=200`);
-    state.customers = data.customers;
-    renderRightCustomerList(data.customers, q);
+    const offset = append ? state.pageOffset : 0;
+    const data = await api(
+      `/api/customers?q=${encodeURIComponent(q)}&limit=${state.pageLimit}&offset=${offset}`
+    );
+
+    if (append) {
+      state.customers = [...state.customers, ...data.customers];
+    } else {
+      state.customers = data.customers;
+    }
+    state.totalMatching = Number(data.total ?? state.customers.length);
+    state.hasMore = Boolean(data.has_more);
+    state.pageOffset = state.customers.length;
+    renderCustomerMatrix(q);
   }
 
-  function renderRightCustomerList(list, query = '') {
-    const container = $('recentCustomerList');
+  function renderCustomerMatrix(query = '') {
+    const grid = $('customerGrid');
     const q = String(query || '').trim();
+    const list = state.customers;
 
-    $('recentCountBadge').textContent = list.length;
-    $('customerListHeading').textContent = q ? `Matching Customers (${list.length})` : 'Recent Customers';
+    $('recentCountBadge').textContent = `${state.totalMatching} total`;
+    $('customerListHeading').textContent = q
+      ? `Matching Customers (${state.totalMatching})`
+      : 'All / Recent Customers';
     $('searchCountLabel').textContent = q
-      ? `Found ${list.length} matching customer${list.length === 1 ? '' : 's'} (shown on right)`
-      : `Showing ${list.length} customers on right`;
+      ? `Found ${state.totalMatching} matching customer${state.totalMatching === 1 ? '' : 's'}`
+      : `Showing ${list.length} of ${state.totalMatching} customers`;
+
+    const footer = $('customerMatrixFooter');
+    if (state.totalMatching > list.length || state.hasMore) {
+      footer.classList.remove('hidden');
+      $('matrixShowingLabel').textContent = `Showing ${list.length} of ${state.totalMatching} customers`;
+      $('loadMoreCustomersBtn').classList.toggle('hidden', !state.hasMore);
+    } else if (list.length > 0) {
+      footer.classList.remove('hidden');
+      $('matrixShowingLabel').textContent = `Showing all ${list.length} matching customer${list.length === 1 ? '' : 's'}`;
+      $('loadMoreCustomersBtn').classList.add('hidden');
+    } else {
+      footer.classList.add('hidden');
+    }
 
     if (!list.length) {
-      container.innerHTML = q
-        ? `<div style="padding:20px 6px; text-align:center;">
-             <strong>No matching customer found</strong>
-             <p class="muted">Try another name, phone, or address — or click <strong>+ Add New Customer</strong>.</p>
-           </div>`
-        : `<p class="muted" style="padding:12px 0;">No customers yet. Click <strong>+ Add New Customer</strong> to begin.</p>`;
+      grid.innerHTML = `
+        <div class="card" style="grid-column:1/-1; text-align:center; padding:32px;">
+          <h3>No matching customer found</h3>
+          <p class="muted">Try another name, phone, or address — or click <strong>+ Add New Customer</strong> above.</p>
+        </div>
+      `;
       return;
     }
 
-    container.innerHTML = list
+    grid.innerHTML = list
       .map((c) => {
         const displayName = escapeHtml(c.name || c.phone || c.address || `Customer #${c.id}`);
         const testTag = c.is_test ? `<span class="badge badge-test">TEST</span>` : '';
         const customTag = c.has_custom_percent
-          ? `<span class="badge badge-rate">${c.effective_reward_percent}%</span>`
+          ? `<span class="badge badge-rate">${c.effective_reward_percent}% Custom</span>`
           : '';
-        const details = [c.phone, c.address, c.card_number].filter(Boolean).join(' • ') || 'No contact info';
         return `
-          <button type="button" class="recent-item" data-open-customer="${c.id}">
+          <button type="button" class="customer-card" data-open-customer="${c.id}">
             <div>
-              <div class="recent-item-name">${displayName} ${testTag} ${customTag}</div>
-              <div class="recent-item-sub">${escapeHtml(details)}</div>
+              <div class="cust-card-name">${displayName} ${testTag} ${customTag}</div>
+              <div class="cust-card-meta">
+                <span>📞 ${escapeHtml(c.phone || 'No phone')}</span>
+                <span>🏠 ${escapeHtml(c.address || 'No address')}</span>
+                <span>📅 Since ${escapeHtml(formatDateOnly(c.created_at))}${c.card_number ? ` • 💳 ${escapeHtml(c.card_number)}` : ''}</span>
+              </div>
             </div>
-            <div class="recent-item-bal">${formatMoney(c.rewards_balance_pence)}</div>
+            <div class="cust-card-balance">
+              <span class="bal-lbl">Rewards</span>
+              <span class="bal-val">${formatMoney(c.rewards_balance_pence)}</span>
+            </div>
           </button>
         `;
       })
@@ -205,6 +288,7 @@
     state.currentCustomerData = data;
     if (!keepBanner) {
       $('txResultBanner').classList.add('hidden');
+      $('justRedeemedCard').classList.add('hidden');
     }
     renderCustomerDetail(data);
     switchView('customer');
@@ -221,6 +305,7 @@
     $('custPhoneText').textContent = customer.phone || '—';
     $('custAddressText').textContent = customer.address || '—';
     $('custCardText').textContent = customer.card_number || '—';
+    $('custSinceText').textContent = formatDateOnly(customer.created_at);
     $('custNotesText').textContent = customer.notes || '—';
 
     $('custBalanceBig').textContent = formatMoney(customer.rewards_balance_pence);
@@ -259,7 +344,7 @@
             <th>Reward Change</th>
             <th>Prev → New Balance</th>
             <th>Note</th>
-            <th>Receipt</th>
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -274,26 +359,39 @@
                 badgeCls = 'tx-opening';
                 typeLabel = 'Transferred Bal';
               }
+              const isDeleted = Number(tx.is_deleted) === 1;
               const delta = Number(tx.reward_delta_pence || 0);
               const deltaStr = `${delta >= 0 ? '+' : ''}${formatMoney(delta)}`;
-              const deltaCls = delta >= 0 ? 'delta-pos' : 'delta-neg';
+              const deltaCls = isDeleted ? 'muted tx-strike' : (delta >= 0 ? 'delta-pos' : 'delta-neg');
               const purchaseStr =
                 tx.type === 'PURCHASE'
                   ? `${formatMoney(tx.purchase_amount_pence)} (${tx.reward_percent_applied}%)`
                   : '—';
+              const deletedBadge = isDeleted
+                ? ` <span class="tx-badge tx-deleted">DELETED</span>${
+                    tx.deleted_at
+                      ? `<div class="tx-deleted-meta">Deleted ${escapeHtml(formatDateOnly(tx.deleted_at))}</div>`
+                      : ''
+                  }`
+                : '';
 
               return `
-                <tr>
+                <tr class="${isDeleted ? 'tx-row-deleted' : ''}">
                   <td>${escapeHtml(formatDateTime(tx.created_at))}</td>
-                  <td><span class="tx-badge ${badgeCls}">${typeLabel}</span></td>
-                  <td>${purchaseStr}</td>
+                  <td><span class="tx-badge ${badgeCls}">${typeLabel}</span>${deletedBadge}</td>
+                  <td class="${isDeleted ? 'tx-strike' : ''}">${purchaseStr}</td>
                   <td class="${deltaCls}">${deltaStr}</td>
-                  <td>${formatMoney(tx.previous_balance_pence)} → <strong>${formatMoney(tx.new_balance_pence)}</strong></td>
+                  <td class="${isDeleted ? 'tx-strike' : ''}">${formatMoney(tx.previous_balance_pence)} → <strong>${formatMoney(tx.new_balance_pence)}</strong></td>
                   <td>${escapeHtml(tx.note || '')}</td>
                   <td>
-                    <button class="btn btn-soft btn-sm" type="button" data-print-tx="${tx.id}">
-                      🖨️ Receipt
-                    </button>
+                    <div class="tx-actions-cell">
+                      ${
+                        isDeleted
+                          ? '<span class="muted" style="font-size:0.8rem; font-weight:700;">Not counted</span>'
+                          : `<button class="btn btn-soft btn-sm" type="button" data-print-tx="${tx.id}">🖨️ Receipt</button>
+                             <button class="btn btn-ghost btn-sm" type="button" data-delete-tx="${tx.id}" title="Mark transaction as DELETED">🗑️</button>`
+                      }
+                    </div>
                   </td>
                 </tr>
               `;
@@ -362,11 +460,31 @@
       state.currentCustomerData = result;
       renderCustomerDetail(result);
       showTxResultBanner('redeem', result.transaction, result.customer);
+      showJustRedeemedCard(result.transaction);
+      showRedeemModal(result.transaction, result.customer);
       loadBootstrap();
       showToast('Rewards deducted — take discount to the till!');
     } catch (err) {
       showToast(err.message, 'error');
     }
+  }
+
+  function showJustRedeemedCard(tx) {
+    const used = Math.abs(Number(tx.reward_delta_pence || 0));
+    state.lastReceiptTxId = tx.id;
+    $('justRedeemedAmount').textContent = formatMoney(used);
+    $('justRedeemedTime').textContent = `Discount for till • ${formatDateTime(tx.created_at)}`;
+    $('justRedeemedCard').classList.remove('hidden');
+  }
+
+  function showRedeemModal(tx, customer) {
+    const used = Math.abs(Number(tx.reward_delta_pence || 0));
+    state.lastReceiptTxId = tx.id;
+    $('redeemModalAmount').textContent = formatMoney(used);
+    $('redeemModalCustomer').textContent = `Customer: ${customer.name || customer.phone || '#' + customer.id}`;
+    $('redeemModalBalances').textContent = `Previous Balance: ${formatMoney(tx.previous_balance_pence)}  →  Remaining Balance: ${formatMoney(tx.new_balance_pence)}`;
+    $('redeemModalTime').textContent = formatDateTime(tx.created_at);
+    $('redeemSuccessModal').classList.remove('hidden');
   }
 
   function showTxResultBanner(kind, tx, customer) {
@@ -408,6 +526,7 @@
       $('custFormPhone').value = customer.phone || '';
       $('custFormAddress').value = customer.address || '';
       $('custFormCard').value = customer.card_number || '';
+      $('custFormSince').value = customer.created_at ? String(customer.created_at).slice(0, 10) : '';
       $('custFormNotes').value = customer.notes || '';
       $('openingBalanceGroup').classList.add('hidden');
 
@@ -425,6 +544,7 @@
       $('custFormPhone').value = '';
       $('custFormAddress').value = '';
       $('custFormCard').value = '';
+      $('custFormSince').value = formatLocalYmd(new Date());
       $('custFormNotes').value = '';
       $('custFormOpeningBalance').value = '';
       $('custFormCustomPercent').value = '';
@@ -470,6 +590,7 @@
       phone: $('custFormPhone').value,
       address: $('custFormAddress').value,
       card_number: $('custFormCard').value,
+      customer_since: $('custFormSince').value,
       notes: $('custFormNotes').value,
     };
 
@@ -570,6 +691,7 @@
 
     $('receiptSheet').innerHTML = `
       <div class="receipt-header">
+        <img src="/assets/cookies-logo-dog.png" alt="Cookies Logo" class="receipt-logo" />
         <h3>${shopName}</h3>
         <div>Cookies Reward Center • Customer Receipt</div>
         <div class="receipt-meta">Date &amp; Time: ${escapeHtml(nowStr)}</div>
@@ -580,6 +702,7 @@
         <div><strong>Phone:</strong> ${escapeHtml(customer.phone || '—')}</div>
         <div><strong>Address:</strong> ${escapeHtml(customer.address || '—')}</div>
         <div><strong>Card ID:</strong> ${escapeHtml(customer.card_number || '—')}</div>
+        <div><strong>Customer Since:</strong> ${escapeHtml(formatDateOnly(customer.created_at))}</div>
       </div>
 
       <div class="receipt-box">
@@ -603,61 +726,118 @@
     return `${y}-${m}-${day}`;
   }
 
-  function applyAnalysisPreset(preset) {
-    const now = new Date();
-    let fromDate = new Date(now);
-    let targetPeriod = state.currentPeriod;
+  const PRESET_LABELS = {
+    today: 'Today',
+    last_week: 'Last Week',
+    '30d': 'Last 30 Days',
+    '6m': 'Last 6 Months',
+    '1y': 'Last 12 Months',
+    all: 'All Time',
+    custom: 'Custom Range',
+  };
 
-    if (preset === '30d') {
-      fromDate.setDate(fromDate.getDate() - 29);
+  function setActiveAnalysisPreset(preset) {
+    state.activeAnalysisPreset = preset;
+    document.querySelectorAll('[data-range-preset]').forEach((btn) => {
+      btn.classList.toggle('active-preset', btn.dataset.rangePreset === preset);
+    });
+  }
+
+  function applyAnalysisPreset(preset) {
+    setActiveAnalysisPreset(preset);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    let fromDate = new Date(today);
+    let toDate = new Date(today);
+    let targetPeriod = 'day';
+
+    if (preset === 'today') {
+      targetPeriod = 'day';
+    } else if (preset === 'last_week') {
+      const day = today.getDay();
+      const diffToMon = (day + 6) % 7;
+      const thisMon = new Date(today);
+      thisMon.setDate(today.getDate() - diffToMon);
+      fromDate = new Date(thisMon);
+      fromDate.setDate(thisMon.getDate() - 7);
+      toDate = new Date(thisMon);
+      toDate.setDate(thisMon.getDate() - 1);
+      targetPeriod = 'day';
+    } else if (preset === '30d') {
+      fromDate.setDate(today.getDate() - 29);
       targetPeriod = 'day';
     } else if (preset === '6m') {
-      fromDate = new Date(now.getFullYear(), now.getMonth() - 6, 1);
+      fromDate = new Date(today.getFullYear(), today.getMonth() - 6, 1);
       targetPeriod = 'month';
     } else if (preset === '1y') {
-      fromDate = new Date(now.getFullYear() - 1, now.getMonth(), 1);
+      fromDate = new Date(today.getFullYear() - 1, today.getMonth(), 1);
       targetPeriod = 'month';
     } else if (preset === 'all') {
-      fromDate = new Date(now.getFullYear() - 2, 0, 1);
-      targetPeriod = 'year';
+      $('analysisFromDate').value = '';
+      $('analysisToDate').value = '';
+      $('analysisGroupBy').value = 'year';
+      loadAnalysis('year', false);
+      return;
     }
 
     $('analysisFromDate').value = formatLocalYmd(fromDate);
-    $('analysisToDate').value = formatLocalYmd(now);
+    $('analysisToDate').value = formatLocalYmd(toDate);
+    $('analysisGroupBy').value = targetPeriod;
     loadAnalysis(targetPeriod, true);
   }
 
-  async function loadAnalysis(period = 'month', useDates = false) {
+  async function loadAnalysis(period = 'auto', useDates = true) {
     state.currentPeriod = period;
-    document.querySelectorAll('.seg-btn[data-period]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.period === period);
-    });
-
     const params = new URLSearchParams({ period });
     const fromVal = $('analysisFromDate').value;
     const toVal = $('analysisToDate').value;
-    if (useDates && fromVal && toVal) {
-      params.set('from', fromVal);
-      params.set('to', toVal);
+    if (useDates && (fromVal || toVal)) {
+      if (fromVal) params.set('from', fromVal);
+      if (toVal) params.set('to', toVal);
     }
 
     try {
       const data = await api(`/api/analysis?${params.toString()}`);
+      if (!data.range || data.summary.as_of_outstanding_pence === undefined) {
+        showToast(
+          'Older server still running! Double-click "Restart Cookies Server.bat" and refresh this page.',
+          'error'
+        );
+      }
       if (data.range) {
         $('analysisFromDate').value = data.range.from;
         $('analysisToDate').value = data.range.to;
       }
 
+      const presetLabel = PRESET_LABELS[state.activeAnalysisPreset] || 'Custom Range';
+      const rangeStr = data.range ? `${data.range.from} to ${data.range.to}` : presetLabel;
+      $('analysisActiveRangeBadge').textContent = `${presetLabel} • ${rangeStr}`;
+
+      $('kpiPurchasesLabel').textContent = `Purchases (${presetLabel})`;
+      $('kpiEarnedLabel').textContent = `Rewards Earned (${presetLabel})`;
+      $('kpiRedeemedLabel').textContent = `Rewards Used at Till (${presetLabel})`;
+      $('kpiLiabilityLabel').textContent = `Net Rewards (${presetLabel})`;
+
       $('kpiTotalPurchases').textContent = formatMoney(data.summary.total_purchase_pence);
       $('kpiTotalEarned').textContent = formatMoney(data.summary.total_earned_pence);
       $('kpiTotalRedeemed').textContent = formatMoney(data.summary.total_redeemed_pence);
-      $('kpiOutstanding').textContent = formatMoney(data.summary.total_outstanding_pence);
+
+      const net = Number(
+        data.summary.net_rewards_delta_pence ??
+          (Number(data.summary.total_earned_pence || 0) - Number(data.summary.total_redeemed_pence || 0))
+      );
+      $('kpiOutstanding').textContent = `${net >= 0 ? '+' : ''}${formatMoney(net)}`;
+      const unspent = Number(
+        data.summary.as_of_outstanding_pence ?? data.summary.total_outstanding_pence ?? 0
+      );
+      $('kpiNetSub').textContent = data.range
+        ? `Total Unspent Balance (${data.range.to}): ${formatMoney(unspent)}`
+        : `Total Unspent Balance: ${formatMoney(unspent)}`;
 
       const periodNames = { day: 'Daily', week: 'Weekly', month: 'Monthly', year: 'Yearly' };
-      const pName = periodNames[period] || 'Period';
-      const rangeStr = data.range ? ` (${data.range.from} to ${data.range.to})` : '';
-      $('rewardsChartTitle').textContent = `${pName} Rewards Earned vs Rewards Used${rangeStr}`;
-      $('purchasesChartTitle').textContent = `${pName} Customer Purchases${rangeStr}`;
+      const pName = periodNames[data.period] || 'Period';
+      $('rewardsChartTitle').textContent = `${pName} Rewards Earned vs Rewards Used (${rangeStr})`;
+      $('purchasesChartTitle').textContent = `${pName} Customer Purchases (${rangeStr})`;
 
       renderRewardsChart(data.series);
       renderPurchasesChart(data.series);
@@ -840,13 +1020,92 @@
     `;
   }
 
-  // --- Setup View ---
+  // --- Setup View & Admin Access ---
+  function syncAdminUi() {
+    const unlocked = Boolean(state.adminUnlocked && state.adminToken);
+    $('adminStatusBadge').textContent = unlocked ? 'Unlocked' : 'Locked';
+    $('adminStatusBadge').className = unlocked ? 'badge badge-rate' : 'badge badge-test';
+    $('adminLoginForm').classList.toggle('hidden', unlocked);
+    $('adminUnlockedActions').classList.toggle('hidden', !unlocked);
+
+    document.querySelectorAll('.admin-section').forEach((sec) => {
+      sec.classList.toggle('admin-locked', !unlocked);
+      if (!unlocked) {
+        sec.open = false;
+      }
+    });
+
+    document.querySelectorAll('.admin-lock-pill').forEach((el) => {
+      el.classList.toggle('hidden', unlocked);
+    });
+    document.querySelectorAll('.admin-unlocked-pill').forEach((el) => {
+      el.classList.toggle('hidden', !unlocked);
+    });
+
+    syncExportLinks();
+  }
+
+  async function handleAdminLogin(e) {
+    e.preventDefault();
+    const password = $('adminPasswordInput').value;
+    try {
+      const res = await api('/api/admin/login', {
+        method: 'POST',
+        body: JSON.stringify({ password }),
+      });
+      state.adminToken = res.token;
+      state.adminUnlocked = true;
+      $('adminPasswordInput').value = '';
+      syncAdminUi();
+      loadDrives();
+      showToast('Admin tools unlocked!');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  async function handleAdminLogout() {
+    try {
+      await api('/api/admin/logout', { method: 'POST' });
+    } catch {
+      // ignore
+    }
+    state.adminToken = '';
+    state.adminUnlocked = false;
+    syncAdminUi();
+    showToast('Admin tools locked');
+  }
+
+  async function handleChangeAdminPassword(e) {
+    e.preventDefault();
+    const currentPassword = $('adminCurrentPw').value;
+    const newPassword = $('adminNewPw').value;
+    const confirmPassword = $('adminConfirmPw').value;
+    if (newPassword !== confirmPassword) {
+      showToast('New password and confirmation do not match.', 'error');
+      return;
+    }
+    try {
+      await api('/api/admin/change-password', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      $('adminCurrentPw').value = '';
+      $('adminNewPw').value = '';
+      $('adminConfirmPw').value = '';
+      showToast('Admin password updated!');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
   async function loadSetupView() {
     const data = await api('/api/settings');
     state.settings = data.settings;
     state.counts = data.counts;
     syncCurrencySymbols();
     syncDemoBanner();
+    syncAdminUi();
 
     $('settingDefaultPercent').value = state.settings.default_reward_percent || '5';
     $('settingCurrency').value = state.settings.currency_symbol || '£';
@@ -855,16 +1114,135 @@
     $('settingAutoBackup').checked = state.settings.auto_backup_enabled === '1';
     $('settingAutoBackupTime').value = state.settings.auto_backup_time || '17:00';
     $('settingEmailTo').value = state.settings.default_email_to || '';
+    $('backupEmailToInput').value = state.settings.default_email_to || '';
     $('settingSwiperEnabled').checked = state.settings.card_swiper_enabled === '1';
+    $('settingDeleteTxRequiresAdmin').checked = state.settings.delete_tx_requires_admin !== '0';
 
     updateBackupStatusText();
-    loadDrives();
+    syncExportLinks();
+    if (state.adminUnlocked && state.adminToken) {
+      loadDrives();
+    }
   }
 
   function updateBackupStatusText() {
     const at = state.settings.last_backup_at ? formatDateTime(state.settings.last_backup_at) : 'Never';
     const st = state.settings.last_backup_status || 'No backup has been run yet.';
     $('backupStatusBox').innerHTML = `<strong>Last Backup:</strong> ${escapeHtml(at)}<br/><span class="muted">${escapeHtml(st)}</span>`;
+    if ($('backupHeaderPill')) {
+      $('backupHeaderPill').textContent = state.settings.last_backup_at
+        ? `Last: ${formatDateOnly(state.settings.last_backup_at)}`
+        : 'Last: Never';
+    }
+  }
+
+  function selectBackupMethod(method) {
+    document.querySelectorAll('.backup-choice-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.backupMethod === method);
+    });
+
+    const folderPanel = $('backupMethodFolderPanel');
+    const emailPanel = $('backupMethodEmailPanel');
+    const usbHelp = $('usbOnlyHelp');
+    const diskHelp = $('diskOnlyHelp');
+
+    if (method === 'usb') {
+      folderPanel.classList.remove('hidden');
+      emailPanel.classList.add('hidden');
+      usbHelp.classList.remove('hidden');
+      diskHelp.classList.add('hidden');
+      $('backupNowBtn').textContent = '💾 Save Backup to Flash Drive Now';
+      loadDrives();
+    } else if (method === 'disk') {
+      folderPanel.classList.remove('hidden');
+      emailPanel.classList.add('hidden');
+      usbHelp.classList.add('hidden');
+      diskHelp.classList.remove('hidden');
+      $('backupNowBtn').textContent = '💾 Save Backup to Computer Now';
+    } else if (method === 'email') {
+      folderPanel.classList.add('hidden');
+      emailPanel.classList.remove('hidden');
+      if (!$('backupEmailToInput').value && $('settingEmailTo').value) {
+        $('backupEmailToInput').value = $('settingEmailTo').value;
+      }
+    }
+  }
+
+  function applyExportPreset(preset) {
+    document.querySelectorAll('[data-export-preset]').forEach((btn) => {
+      btn.classList.toggle('active-preset', btn.dataset.exportPreset === preset);
+    });
+
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    let from = '';
+    let to = '';
+
+    if (preset === 'this_week') {
+      const day = today.getDay();
+      const diffToMon = (day + 6) % 7;
+      const start = new Date(today);
+      start.setDate(today.getDate() - diffToMon);
+      from = formatLocalYmd(start);
+      to = formatLocalYmd(today);
+    } else if (preset === 'last_week') {
+      const day = today.getDay();
+      const diffToMon = (day + 6) % 7;
+      const thisMon = new Date(today);
+      thisMon.setDate(today.getDate() - diffToMon);
+      const lastMon = new Date(thisMon);
+      lastMon.setDate(thisMon.getDate() - 7);
+      const lastSun = new Date(thisMon);
+      lastSun.setDate(thisMon.getDate() - 1);
+      from = formatLocalYmd(lastMon);
+      to = formatLocalYmd(lastSun);
+    } else if (preset === 'this_month') {
+      from = formatLocalYmd(new Date(today.getFullYear(), today.getMonth(), 1));
+      to = formatLocalYmd(today);
+    } else if (preset === 'last_month') {
+      const start = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+      const end = new Date(today.getFullYear(), today.getMonth(), 0);
+      from = formatLocalYmd(start);
+      to = formatLocalYmd(end);
+    } else if (preset === 'last_3_months') {
+      const start = new Date(today.getFullYear(), today.getMonth() - 3, today.getDate());
+      from = formatLocalYmd(start);
+      to = formatLocalYmd(today);
+    } else if (preset === 'last_year') {
+      const start = new Date(today.getFullYear() - 1, today.getMonth(), today.getDate());
+      from = formatLocalYmd(start);
+      to = formatLocalYmd(today);
+    }
+
+    $('exportFromDate').value = from;
+    $('exportToDate').value = to;
+    syncExportLinks();
+  }
+
+  function syncExportLinks() {
+    const from = $('exportFromDate').value.trim();
+    const to = $('exportToDate').value.trim();
+    const params = new URLSearchParams();
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    if (state.adminToken) params.set('admin_token', state.adminToken);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+
+    const unlocked = Boolean(state.adminUnlocked && state.adminToken);
+    $('downloadXlsxBtn').href = unlocked ? `/api/export/xlsx${qs}` : '#';
+    $('downloadPdfBtn').href = unlocked ? `/api/export/pdf${qs}` : '#';
+    $('downloadXlsxBtn').classList.toggle('is-disabled', !unlocked);
+    $('downloadPdfBtn').classList.toggle('is-disabled', !unlocked);
+
+    if (from && to) {
+      $('exportRangeSummary').textContent = `Selected: ${from} to ${to}`;
+    } else if (from) {
+      $('exportRangeSummary').textContent = `Selected: From ${from}`;
+    } else if (to) {
+      $('exportRangeSummary').textContent = `Selected: Up to ${to}`;
+    } else {
+      $('exportRangeSummary').textContent = 'Selected: All Time';
+    }
   }
 
   async function loadDrives() {
@@ -892,19 +1270,40 @@
 
   async function saveStoreSettings(e) {
     e.preventDefault();
+    const newPct = Number($('settingDefaultPercent').value);
+    const scopeEl = document.querySelector('input[name="defaultPercentScope"]:checked');
+    const scope = scopeEl ? scopeEl.value : 'future';
+
+    if (scope === 'all') {
+      const ok = window.confirm(
+        `Recalculate ALL historical purchases and balances for store-rate customers at ${newPct}%?\n\nCustomers with a custom % will NOT be changed.`
+      );
+      if (!ok) return;
+    }
+
     try {
+      const pctRes = await api('/api/admin/default-percent', {
+        method: 'POST',
+        body: JSON.stringify({ percent: newPct, scope }),
+      });
       const data = await api('/api/settings', {
         method: 'PUT',
         body: JSON.stringify({
-          default_reward_percent: $('settingDefaultPercent').value,
           currency_symbol: $('settingCurrency').value,
           shop_name: $('settingShopName').value,
+          delete_tx_requires_admin: $('settingDeleteTxRequiresAdmin').checked ? '1' : '0',
         }),
       });
       state.settings = data.settings;
       syncCurrencySymbols();
       await loadBootstrap();
-      showToast('Store settings saved!');
+      if (pctRes.scope === 'all') {
+        showToast(
+          `Saved ${newPct}% and recalculated ${pctRes.updated_purchases.toLocaleString()} historical purchases across ${pctRes.updated_customers.toLocaleString()} customers!`
+        );
+      } else {
+        showToast(`Saved ${newPct}% for new purchases (historical records unchanged)!`);
+      }
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -986,22 +1385,55 @@
     }
   }
 
+  async function handleEmailBackupDraft() {
+    try {
+      const to = $('backupEmailToInput').value.trim() || $('settingEmailTo').value.trim();
+      if (to) {
+        $('settingEmailTo').value = to;
+        $('backupEmailToInput').value = to;
+        await api('/api/settings', {
+          method: 'PUT',
+          body: JSON.stringify({ default_email_to: to }),
+        });
+      }
+      const res = await api('/api/backup/email-draft', {
+        method: 'POST',
+        body: JSON.stringify({ to, mode: 'save_and_open' }),
+      });
+      const box = $('backupEmailResult');
+      box.classList.remove('hidden');
+      box.innerHTML = `
+        <strong>Backup email draft (.eml) created with all ${res.customer_count} customers attached!</strong><br/>
+        Saved to: <code>${escapeHtml(res.file_path)}</code> (folder opened in Windows Explorer — double-click the <code>.eml</code> file, then press Send).<br/>
+        <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
+          <a class="btn btn-soft btn-sm" href="${res.download_url}">Download .eml Draft</a>
+          <a class="btn btn-ghost btn-sm" href="${res.mailto_url}">Open Blank Email (mailto:)</a>
+        </div>
+      `;
+      showToast('Backup email draft created!');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
   async function handleCreateEmailDraft() {
     try {
       const to = $('settingEmailTo').value.trim();
+      const from = $('exportFromDate').value.trim();
+      const toDate = $('exportToDate').value.trim();
       await api('/api/settings', {
         method: 'PUT',
         body: JSON.stringify({ default_email_to: to }),
       });
       const res = await api('/api/export/email-draft', {
         method: 'POST',
-        body: JSON.stringify({ to, mode: 'save_and_open' }),
+        body: JSON.stringify({ to, from, toDate, mode: 'save_and_open' }),
       });
       const box = $('emailDraftResult');
       box.classList.remove('hidden');
       box.innerHTML = `
         <strong>Email draft (.eml) created with Excel + PDF attached!</strong><br/>
-        Saved to: <code>${escapeHtml(res.file_path)}</code> (folder opened in Windows Explorer — double-click the <code>.eml</code> file to send).<br/>
+        Saved to: <code>${escapeHtml(res.file_path)}</code> (folder opened in Windows Explorer — double-click the <code>.eml</code> file, then press Send).<br/>
         <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
           <a class="btn btn-soft btn-sm" href="${res.mailto_url}">Open Blank Email (mailto:)</a>
         </div>
@@ -1093,8 +1525,6 @@
       openCustomerModal(null);
     });
     $('heroAddCustomerBtn').addEventListener('click', () => openCustomerModal(null));
-    $('homeGoAnalysisBtn').addEventListener('click', () => switchView('analysis'));
-    $('homeGoBackupBtn').addEventListener('click', () => switchView('setup'));
 
     $('searchInput').addEventListener('input', (e) => {
       clearTimeout(searchTimer);
@@ -1107,6 +1537,10 @@
       refreshCustomers('');
       $('searchInput').focus();
     });
+    $('loadMoreCustomersBtn').addEventListener('click', () => {
+      refreshCustomers($('searchInput').value, true);
+    });
+    window.addEventListener('resize', syncStickyOffset);
 
     document.addEventListener('click', (e) => {
       const openBtn = e.target.closest('[data-open-customer]');
@@ -1117,6 +1551,11 @@
       const printTxBtn = e.target.closest('[data-print-tx]');
       if (printTxBtn) {
         openReceiptForTransaction(Number(printTxBtn.dataset.printTx));
+        return;
+      }
+      const deleteTxBtn = e.target.closest('[data-delete-tx]');
+      if (deleteTxBtn) {
+        openDeleteTxModal(Number(deleteTxBtn.dataset.deleteTx));
         return;
       }
       const driveBtn = e.target.closest('[data-pick-drive]');
@@ -1152,6 +1591,12 @@
     $('txResultDismissBtn').addEventListener('click', () => {
       $('txResultBanner').classList.add('hidden');
     });
+    $('justRedeemedPrintBtn').addEventListener('click', () => {
+      if (state.lastReceiptTxId) openReceiptForTransaction(state.lastReceiptTxId);
+    });
+    $('justRedeemedDismissBtn').addEventListener('click', () => {
+      $('justRedeemedCard').classList.add('hidden');
+    });
 
     // Customer Modal
     $('closeCustomerModalBtn').addEventListener('click', closeCustomerModal);
@@ -1163,38 +1608,69 @@
     });
     $('verifyOverrideBtn').addEventListener('click', verifyOverrideCode);
 
-    // Analysis tabs & date range controls
-    document.querySelectorAll('.seg-btn[data-period]').forEach((btn) => {
-      btn.addEventListener('click', () => loadAnalysis(btn.dataset.period, false));
-    });
+    // Unified Analysis date range controls
     $('applyDateRangeBtn').addEventListener('click', () => {
-      loadAnalysis(state.currentPeriod, true);
+      setActiveAnalysisPreset('custom');
+      loadAnalysis($('analysisGroupBy').value || 'auto', true);
+    });
+    $('analysisGroupBy').addEventListener('change', () => {
+      loadAnalysis($('analysisGroupBy').value || 'auto', true);
     });
     $('analysisFromDate').addEventListener('change', () => {
+      setActiveAnalysisPreset('custom');
       if ($('analysisFromDate').value && $('analysisToDate').value) {
-        loadAnalysis(state.currentPeriod, true);
+        loadAnalysis($('analysisGroupBy').value || 'auto', true);
       }
     });
     $('analysisToDate').addEventListener('change', () => {
+      setActiveAnalysisPreset('custom');
       if ($('analysisFromDate').value && $('analysisToDate').value) {
-        loadAnalysis(state.currentPeriod, true);
+        loadAnalysis($('analysisGroupBy').value || 'auto', true);
       }
     });
     document.querySelectorAll('[data-range-preset]').forEach((btn) => {
       btn.addEventListener('click', () => applyAnalysisPreset(btn.dataset.rangePreset));
     });
 
-    // Setup actions
+    // Setup & Admin actions
+    document.querySelectorAll('.admin-section > .accordion-summary').forEach((summary) => {
+      summary.addEventListener('click', (e) => {
+        if (!state.adminUnlocked || !state.adminToken) {
+          e.preventDefault();
+          $('adminPasswordInput').focus();
+          showToast('Enter Admin password above to unlock.', 'error');
+        }
+      });
+    });
+    $('adminLoginForm').addEventListener('submit', handleAdminLogin);
+    $('adminLockBtn').addEventListener('click', handleAdminLogout);
+    $('changePasswordForm').addEventListener('submit', handleChangeAdminPassword);
     $('settingsForm').addEventListener('submit', saveStoreSettings);
+    document.querySelectorAll('.backup-choice-btn').forEach((btn) => {
+      btn.addEventListener('click', () => selectBackupMethod(btn.dataset.backupMethod));
+    });
     $('refreshDrivesBtn').addEventListener('click', loadDrives);
     $('browseFolderBtn').addEventListener('click', handleBrowseFolder);
     $('saveBackupSettingsBtn').addEventListener('click', saveBackupSchedule);
     $('backupNowBtn').addEventListener('click', handleBackupNow);
-    $('downloadBackupBtn').addEventListener('click', () => {
-      window.location.href = '/api/backup/download';
-    });
+    $('emailBackupBtn').addEventListener('click', handleEmailBackupDraft);
     $('restoreFileInput').addEventListener('change', (e) => {
       handleRestoreBackup(e.target.files[0]);
+    });
+
+    document.querySelectorAll('[data-export-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => applyExportPreset(btn.dataset.exportPreset));
+    });
+    $('exportFromDate').addEventListener('change', () => {
+      document.querySelectorAll('[data-export-preset]').forEach((b) => b.classList.remove('active-preset'));
+      syncExportLinks();
+    });
+    $('exportToDate').addEventListener('change', () => {
+      document.querySelectorAll('[data-export-preset]').forEach((b) => b.classList.remove('active-preset'));
+      syncExportLinks();
+    });
+    $('toggleExportEmailBtn').addEventListener('click', () => {
+      $('exportEmailPanel').classList.toggle('hidden');
     });
     $('createEmailDraftBtn').addEventListener('click', handleCreateEmailDraft);
 
@@ -1224,9 +1700,111 @@
     $('confirmDeleteTestBtn').addEventListener('click', executeDeleteTestCustomers);
     $('setupReseedBtn').addEventListener('click', handleReseedTestCustomers);
 
+    // Redeem Confirmation Modal
+    $('redeemModalPrintBtn').addEventListener('click', () => {
+      $('redeemSuccessModal').classList.add('hidden');
+      if (state.lastReceiptTxId) openReceiptForTransaction(state.lastReceiptTxId);
+    });
+    $('redeemModalDoneBtn').addEventListener('click', () => {
+      $('redeemSuccessModal').classList.add('hidden');
+    });
+
+    // Delete Transaction Modal
+    $('closeDeleteTxModalBtn').addEventListener('click', closeDeleteTxModal);
+    $('cancelDeleteTxBtn').addEventListener('click', closeDeleteTxModal);
+    $('confirmDeleteTxBtn').addEventListener('click', confirmDeleteTx);
+    $('deleteTxAdminPw').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        confirmDeleteTx();
+      }
+    });
+
     // Receipt Modal
     $('closeReceiptModalBtn').addEventListener('click', () => $('receiptModal').classList.add('hidden'));
     $('printNowBtn').addEventListener('click', () => window.print());
+  }
+
+  function openDeleteTxModal(txId) {
+    if (!state.currentCustomerData) return;
+    const tx = (state.currentCustomerData.transactions || []).find((t) => Number(t.id) === Number(txId));
+    if (!tx || Number(tx.is_deleted) === 1) return;
+
+    state.pendingDeleteTxId = Number(tx.id);
+    const typeLabel =
+      tx.type === 'REDEEM'
+        ? 'Till Discount'
+        : tx.type === 'OPENING_BALANCE'
+        ? 'Transferred Balance'
+        : 'Purchase';
+    const delta = Number(tx.reward_delta_pence || 0);
+    const deltaStr = `${delta >= 0 ? '+' : ''}${formatMoney(delta)}`;
+    const purchaseLine =
+      tx.type === 'PURCHASE'
+        ? `<div><strong>Purchase:</strong> ${formatMoney(tx.purchase_amount_pence)} (${tx.reward_percent_applied}%)</div>`
+        : '';
+
+    $('deleteTxSummary').innerHTML = `
+      <div><strong>Date:</strong> ${escapeHtml(formatDateTime(tx.created_at))}</div>
+      <div><strong>Type:</strong> ${typeLabel}</div>
+      ${purchaseLine}
+      <div><strong>Reward Change:</strong> ${deltaStr}</div>
+      ${tx.note ? `<div><strong>Note:</strong> ${escapeHtml(tx.note)}</div>` : ''}
+    `;
+
+    const needsPassword =
+      (state.settings.delete_tx_requires_admin ?? '1') === '1' &&
+      !(state.adminUnlocked && state.adminToken);
+    $('deleteTxAdminBox').classList.toggle('hidden', !needsPassword);
+    $('deleteTxAdminPw').value = '';
+    $('deleteTxError').textContent = '';
+    $('deleteTxError').classList.add('hidden');
+    $('deleteTxModal').classList.remove('hidden');
+
+    if (needsPassword) {
+      setTimeout(() => $('deleteTxAdminPw').focus(), 40);
+    }
+  }
+
+  function closeDeleteTxModal() {
+    state.pendingDeleteTxId = null;
+    $('deleteTxModal').classList.add('hidden');
+  }
+
+  async function confirmDeleteTx() {
+    const txId = state.pendingDeleteTxId;
+    if (!txId) return;
+
+    const needsPassword =
+      (state.settings.delete_tx_requires_admin ?? '1') === '1' &&
+      !(state.adminUnlocked && state.adminToken);
+    const adminPassword = $('deleteTxAdminPw').value;
+    if (needsPassword && !adminPassword) {
+      $('deleteTxError').textContent = 'Please enter the Admin password to delete this transaction.';
+      $('deleteTxError').classList.remove('hidden');
+      $('deleteTxAdminPw').focus();
+      return;
+    }
+
+    $('confirmDeleteTxBtn').disabled = true;
+    try {
+      const data = await api(`/api/transactions/${txId}/delete`, {
+        method: 'POST',
+        body: JSON.stringify(needsPassword ? { admin_password: adminPassword } : {}),
+      });
+      state.currentCustomerData = data;
+      renderCustomerDetail();
+      $('txResultBanner').classList.add('hidden');
+      $('justRedeemedCard').classList.add('hidden');
+      closeDeleteTxModal();
+      showToast('Transaction marked as DELETED and balance recalculated.');
+      loadBootstrap().catch(() => {});
+    } catch (err) {
+      $('deleteTxError').textContent = err.message;
+      $('deleteTxError').classList.remove('hidden');
+    } finally {
+      $('confirmDeleteTxBtn').disabled = false;
+    }
   }
 
   initEvents();

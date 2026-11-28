@@ -4,9 +4,20 @@ A 100% local, offline-first loyalty and rewards application built for **Cookies 
 
 ## Quick Start (Shop Laptop)
 
-1. Double-click **`Start Cookies Reward Center.bat`** (or run `node server.js` in this folder).
-2. Open your browser to **`http://127.0.0.1:3456`** (the `.bat` launcher opens it automatically).
-3. To stop the app, close the `Cookies Reward Center Server` command window.
+### Delivering on a USB Flash Drive (Recommended for Shopkeepers)
+
+1. **Before copying to your USB flash drive** (on your PC):
+   - Double-click **`Bundle Node For Flash Drive.bat`** so `runtime\node.exe` is included (this means the shopkeeper's laptop needs **no software installs** and **no internet**).
+2. **Copy the `Cookies` folder** onto your USB flash drive.
+3. **On the shopkeeper's Windows laptop**:
+   - Open the folder on the flash drive and double-click **`Install on Shop Laptop.bat`**.
+   - This installs the app to `C:\CookiesRewardCenter` (without overwriting any existing customer database), creates a **"Cookies Reward Center"** shortcut with Cookie's pug icon right on the **Desktop**, and opens the app.
+   - From then on, the shopkeeper just double-clicks the **Cookies Reward Center** icon on their Desktop!
+
+### Manual Launch (Development / This PC)
+
+1. Double-click **`Launch Cookies.vbs`** (silent background launch) or **`Start Cookies Reward Center.bat`** (or **`Restart Cookies Server.bat`** after updating files).
+2. Open your browser to **`http://127.0.0.1:3456`**.
 
 ## Key Features
 

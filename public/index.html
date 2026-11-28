@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Cookies Reward Center</title>
-  <link rel="stylesheet" href="/styles.css?v=2" />
+  <link rel="icon" type="image/png" href="/assets/cookies-logo-dog.png" />
+  <link rel="stylesheet" href="/styles.css?v=11" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -13,13 +14,7 @@
       <div class="topbar-inner">
         <button id="brandHomeBtn" class="brand-btn" type="button" title="Go to Find & Home">
           <span class="brand-logo" aria-hidden="true">
-            <svg viewBox="0 0 48 48" width="38" height="38" fill="none">
-              <circle cx="24" cy="24" r="22" fill="#D97706" stroke="#92400E" stroke-width="2.5"/>
-              <circle cx="17" cy="18" r="3.2" fill="#FFFBEB"/>
-              <circle cx="24" cy="14.5" r="3.2" fill="#FFFBEB"/>
-              <circle cx="31" cy="18" r="3.2" fill="#FFFBEB"/>
-              <path d="M16.5 29.5c0-4.2 3.3-7.5 7.5-7.5s7.5 3.3 7.5 7.5c0 2.6-2.1 4.5-4.7 4.5-1.2 0-2-.4-2.8-.4s-1.6.4-2.8.4c-2.6 0-4.7-1.9-4.7-4.5Z" fill="#FFFBEB"/>
-            </svg>
+            <img src="/assets/cookies-logo-dog.png" alt="Cookies Dog Logo" class="brand-logo-img" />
           </span>
           <span class="brand-text">
             <span class="brand-title">Cookies Reward Center</span>
@@ -68,21 +63,18 @@
 
       <!-- VIEW: HOME / FIND -->
       <section id="view-home" class="view active">
-        <div class="home-split">
-          <!-- LEFT COLUMN: FIND & ADD -->
-          <div class="home-left">
+        <!-- STICKY TOP BAR: FIND & ADD stay pinned while scrolling thousands of customers -->
+        <div class="home-sticky-bar">
+          <div class="home-top-grid">
             <!-- FIND CARD -->
             <div class="card hero-card hero-find">
-              <div class="card-head">
+              <div class="card-head compact-head">
                 <div>
-                  <span class="eyebrow">Step 1 • Look Up Account</span>
+                  <span class="eyebrow">Look Up Account</span>
                   <h1>FIND Customer</h1>
                 </div>
-                <span class="card-badge-icon">🔍</span>
+                <span class="swiper-hint" id="swiperStatusChip">💳 Card Swiper Ready</span>
               </div>
-              <p class="card-desc">
-                Search by <strong>Name</strong>, <strong>Telephone</strong>, <strong>Address</strong>, or <strong>Swipe Loyalty Card</strong>.
-              </p>
               <div class="search-row">
                 <input
                   id="searchInput"
@@ -95,46 +87,43 @@
                 <button id="clearSearchBtn" class="btn btn-ghost hidden" type="button">Clear</button>
               </div>
               <div class="search-meta">
-                <span id="searchCountLabel">Showing recent customers on right</span>
-                <span class="swiper-hint" id="swiperStatusChip">💳 Card Swiper Ready</span>
+                <span id="searchCountLabel">Showing customers below</span>
+                <span class="muted">Scroll freely — this search stays pinned</span>
               </div>
             </div>
 
-            <!-- ADD CUSTOMER CARD (Clean, no confusing sales tally) -->
+            <!-- ADD CUSTOMER CARD -->
             <div class="card hero-card hero-add">
-              <div class="card-head">
+              <div class="card-head compact-head">
                 <div>
-                  <span class="eyebrow">New Shopper or Old Book Transfer</span>
-                  <h2>ADD New Customer</h2>
+                  <span class="eyebrow">New Shopper or Transfer</span>
+                  <h2>ADD Customer</h2>
                 </div>
-                <span class="card-badge-icon">🐾</span>
+                <img src="/assets/cookie-dog.jpg" alt="Cookie the pug" class="cookie-avatar" title="Cookie — the pug who inspired the shop" />
               </div>
-              <p class="card-desc">
-                Set up a new account (at least 1 contact field required) and optionally transfer an existing rewards balance from the old system.
+              <p class="card-desc compact-desc">
+                Create a new account (at least 1 contact field) or transfer an existing balance.
               </p>
               <button id="heroAddCustomerBtn" class="btn btn-primary btn-xl btn-block" type="button">
                 ➕ ADD NEW CUSTOMER
               </button>
             </div>
           </div>
+        </div>
 
-          <!-- RIGHT COLUMN: CUSTOMERS LIST (RECENT & SEARCH RESULTS) -->
-          <aside class="home-right">
-            <div class="card recent-panel">
-              <div class="recent-panel-head">
-                <div>
-                  <span class="eyebrow">Click Any Customer to Open</span>
-                  <h2 id="customerListHeading">Recent Customers</h2>
-                </div>
-                <span id="recentCountBadge" class="rate-pill">0</span>
-              </div>
-              <div id="recentCustomerList" class="recent-list"></div>
-              <div class="recent-panel-foot">
-                <button id="homeGoAnalysisBtn" class="btn btn-soft btn-sm" type="button">📊 Analysis</button>
-                <button id="homeGoBackupBtn" class="btn btn-soft btn-sm" type="button">💾 Backup &amp; Export</button>
-              </div>
+        <!-- CUSTOMER MATRIX BELOW -->
+        <div class="results-section">
+          <div class="section-header">
+            <div class="matrix-title-group">
+              <h2 id="customerListHeading">Customers</h2>
+              <span id="recentCountBadge" class="rate-pill">0</span>
             </div>
-          </aside>
+          </div>
+          <div id="customerGrid" class="customer-grid"></div>
+          <div id="customerMatrixFooter" class="matrix-footer hidden">
+            <span id="matrixShowingLabel" class="muted"></span>
+            <button id="loadMoreCustomersBtn" class="btn btn-soft" type="button">Load More Customers</button>
+          </div>
         </div>
       </section>
 
@@ -161,19 +150,32 @@
                 <div><span class="detail-label">📞 Phone:</span> <span id="custPhoneText">—</span></div>
                 <div><span class="detail-label">🏠 Address:</span> <span id="custAddressText">—</span></div>
                 <div><span class="detail-label">💳 Card ID:</span> <span id="custCardText">—</span></div>
+                <div><span class="detail-label">📅 Customer Since:</span> <span id="custSinceText">—</span></div>
                 <div><span class="detail-label">📝 Notes:</span> <span id="custNotesText">—</span></div>
               </div>
             </div>
 
-            <div class="balance-display-box">
-              <span class="balance-label">Current Rewards Balance</span>
-              <div id="custBalanceBig" class="balance-amount">£0.00</div>
-              <div class="balance-substats">
-                <span>Spent: <strong id="custTotalSpent">£0.00</strong></span>
-                <span>•</span>
-                <span>Earned: <strong id="custTotalEarned">£0.00</strong></span>
-                <span>•</span>
-                <span>Used: <strong id="custTotalRedeemed">£0.00</strong></span>
+            <div class="balance-cards-row">
+              <div id="justRedeemedCard" class="just-redeemed-box hidden">
+                <div class="just-redeemed-head">
+                  <span class="balance-label">🎟️ JUST REDEEMED</span>
+                  <button id="justRedeemedDismissBtn" class="just-redeemed-close" type="button" title="Hide">✕</button>
+                </div>
+                <div id="justRedeemedAmount" class="just-redeemed-amount">£0.00</div>
+                <div id="justRedeemedTime" class="just-redeemed-time">Take discount to till</div>
+                <button id="justRedeemedPrintBtn" class="btn btn-primary btn-sm" type="button">🖨️ Print Receipt</button>
+              </div>
+
+              <div class="balance-display-box">
+                <span class="balance-label">Current Rewards Balance</span>
+                <div id="custBalanceBig" class="balance-amount">£0.00</div>
+                <div class="balance-substats">
+                  <span>Spent: <strong id="custTotalSpent">£0.00</strong></span>
+                  <span>•</span>
+                  <span>Earned: <strong id="custTotalEarned">£0.00</strong></span>
+                  <span>•</span>
+                  <span>Used: <strong id="custTotalRedeemed">£0.00</strong></span>
+                </div>
               </div>
             </div>
           </div>
@@ -300,49 +302,55 @@
         <div class="page-head-row">
           <div>
             <h1>Rewards &amp; Sales Analysis</h1>
-            <p class="muted">Compare Rewards Earned vs Rewards Used and total purchases by Day, Week, Month, or Year.</p>
+            <p class="muted">Pick a date range below — all totals and charts update together automatically.</p>
           </div>
-          <div class="segmented" role="tablist" aria-label="Analysis Period">
-            <button class="seg-btn" data-period="day" type="button">Days</button>
-            <button class="seg-btn" data-period="week" type="button">Weeks</button>
-            <button class="seg-btn active" data-period="month" type="button">Months</button>
-            <button class="seg-btn" data-period="year" type="button">Years</button>
-          </div>
+          <span id="analysisActiveRangeBadge" class="rate-pill">Last 30 Days</span>
         </div>
 
-        <!-- Date Range Selector -->
-        <div class="card analysis-controls-bar">
+        <!-- Single Unified Filter Bar -->
+        <div class="card analysis-controls-bar analysis-unified-bar">
+          <div class="preset-chips">
+            <button class="btn btn-soft btn-sm" data-range-preset="today" type="button">Today</button>
+            <button class="btn btn-soft btn-sm" data-range-preset="last_week" type="button">Last Week</button>
+            <button class="btn btn-soft btn-sm active-preset" data-range-preset="30d" type="button">Last 30 Days</button>
+            <button class="btn btn-soft btn-sm" data-range-preset="6m" type="button">Last 6 Months</button>
+            <button class="btn btn-soft btn-sm" data-range-preset="1y" type="button">Last 12 Months</button>
+            <button class="btn btn-soft btn-sm" data-range-preset="all" type="button">All Time</button>
+          </div>
           <div class="date-range-group">
             <label for="analysisFromDate">From</label>
             <input id="analysisFromDate" class="input-date" type="date" />
             <label for="analysisToDate">To</label>
             <input id="analysisToDate" class="input-date" type="date" />
-            <button id="applyDateRangeBtn" class="btn btn-primary btn-sm" type="button">Apply Range</button>
-          </div>
-          <div class="preset-chips">
-            <button class="btn btn-soft btn-sm" data-range-preset="30d" type="button">Last 30 Days</button>
-            <button class="btn btn-soft btn-sm" data-range-preset="6m" type="button">Last 6 Months</button>
-            <button class="btn btn-soft btn-sm" data-range-preset="1y" type="button">Last 12 Months</button>
-            <button class="btn btn-soft btn-sm" data-range-preset="all" type="button">All Time</button>
+            <label for="analysisGroupBy">Bars</label>
+            <select id="analysisGroupBy" class="input-date">
+              <option value="auto" selected>Auto</option>
+              <option value="day">Days</option>
+              <option value="week">Weeks</option>
+              <option value="month">Months</option>
+              <option value="year">Years</option>
+            </select>
+            <button id="applyDateRangeBtn" class="btn btn-primary btn-sm" type="button">Apply</button>
           </div>
         </div>
 
         <div class="kpi-grid">
           <div class="card kpi-card">
-            <span class="kpi-label">Purchases in Range</span>
+            <span id="kpiPurchasesLabel" class="kpi-label">Purchases (Last 30 Days)</span>
             <strong id="kpiTotalPurchases" class="kpi-val">£0.00</strong>
           </div>
           <div class="card kpi-card">
-            <span class="kpi-label">Rewards Earned</span>
+            <span id="kpiEarnedLabel" class="kpi-label">Rewards Earned (Last 30 Days)</span>
             <strong id="kpiTotalEarned" class="kpi-val text-amber">£0.00</strong>
           </div>
           <div class="card kpi-card">
-            <span class="kpi-label">Rewards Used at Till</span>
+            <span id="kpiRedeemedLabel" class="kpi-label">Rewards Used at Till (Last 30 Days)</span>
             <strong id="kpiTotalRedeemed" class="kpi-val text-teal">£0.00</strong>
           </div>
           <div class="card kpi-card">
-            <span class="kpi-label">Current Unspent Liability</span>
+            <span id="kpiLiabilityLabel" class="kpi-label">Net Rewards (Last 30 Days)</span>
             <strong id="kpiOutstanding" class="kpi-val">£0.00</strong>
+            <span id="kpiNetSub" class="kpi-sub">Total Unspent Balance: £0.00</span>
           </div>
         </div>
 
@@ -386,144 +394,437 @@
         <div class="page-head-row">
           <div>
             <h1>⚙️ Setup &amp; Shop Tools</h1>
-            <p class="muted">Configure reward percentages, flash-drive backups, Excel/PDF exports, card swiper, and demo data.</p>
+            <p class="muted">Click any section below to open it. Everything stays tucked away until you need it.</p>
           </div>
         </div>
 
-        <div class="setup-grid">
-          <!-- Store & Reward % Settings -->
-          <form id="settingsForm" class="card setup-card">
-            <h2>🏪 Store &amp; Default Reward %</h2>
-            <p class="card-desc">
-              Sets the default reward % applied to all purchases (unless an individual customer has a custom % unlocked with code <code>987654321</code>).
-            </p>
-            <div class="form-row-2">
-              <div class="form-group">
-                <label for="settingDefaultPercent">Default Reward %</label>
-                <input id="settingDefaultPercent" class="input-lg" type="number" step="0.1" min="0" max="100" required />
+        <div class="setup-stack">
+          <!-- 0. ADMIN ACCESS CARD -->
+          <div class="card admin-auth-card" id="adminAuthCard">
+            <div class="admin-auth-head">
+              <div>
+                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                  <h2 style="margin:0;">🔐 Admin Access</h2>
+                  <span id="adminStatusBadge" class="badge badge-test">Locked</span>
+                </div>
+                <p class="card-desc" style="margin:6px 0 0;">
+                  Admin password is required to change Default Reward %, download reports, upload/restore a backup, or update the Admin password.
+                </p>
               </div>
-              <div class="form-group">
-                <label for="settingCurrency">Currency Symbol</label>
-                <select id="settingCurrency" class="input-lg">
-                  <option value="£">£ (GBP)</option>
-                  <option value="$">$ (USD)</option>
-                  <option value="€">€ (EUR)</option>
-                </select>
+
+              <form id="adminLoginForm" class="admin-login-row">
+                <input
+                  id="adminPasswordInput"
+                  class="input-md"
+                  type="password"
+                  placeholder="Enter Admin password"
+                  autocomplete="current-password"
+                />
+                <button id="adminUnlockBtn" class="btn btn-primary" type="submit">🔓 Unlock Admin</button>
+              </form>
+
+              <div id="adminUnlockedActions" class="admin-unlocked-row hidden">
+                <span class="badge badge-rate" style="font-size:0.86rem; padding:6px 12px;">🔓 Admin Unlocked</span>
+                <button id="adminLockBtn" class="btn btn-ghost btn-sm" type="button">🔒 Lock Admin</button>
               </div>
-            </div>
-            <div class="form-group">
-              <label for="settingShopName">Shop Name (shown on receipts &amp; reports)</label>
-              <input id="settingShopName" class="input-md" type="text" required />
-            </div>
-            <button class="btn btn-primary btn-lg" type="submit">Save Store Settings</button>
-          </form>
-
-          <!-- Backup & Daily Auto-Backup -->
-          <div class="card setup-card">
-            <h2>💾 Backup &amp; Flash Drive</h2>
-            <p class="card-desc">
-              Choose a local folder or USB flash drive. Backups save both a full <code>.sqlite</code> database copy and a readable <code>.json</code> copy.
-            </p>
-
-            <div class="drives-section">
-              <div class="drives-head">
-                <span class="detail-label">Detected Drives (Plug in USB &amp; refresh):</span>
-                <button id="refreshDrivesBtn" class="btn btn-ghost btn-sm" type="button">🔄 Refresh Drives</button>
-              </div>
-              <div id="drivesChips" class="drives-chips"></div>
-            </div>
-
-            <div class="form-group">
-              <label for="settingBackupPath">Backup Folder / Flash Drive Path</label>
-              <div class="input-with-btn">
-                <input id="settingBackupPath" class="input-md" type="text" placeholder="e.g. E:\CookiesBackups" />
-                <button id="browseFolderBtn" class="btn btn-soft" type="button">📁 Choose Folder</button>
-              </div>
-            </div>
-
-            <div class="form-row-2">
-              <label class="checkbox-card">
-                <input id="settingAutoBackup" type="checkbox" />
-                <span>Enable Daily Auto-Backup</span>
-              </label>
-              <div class="form-group">
-                <label for="settingAutoBackupTime">Daily Backup Time</label>
-                <input id="settingAutoBackupTime" class="input-md" type="time" value="17:00" />
-              </div>
-            </div>
-
-            <div class="backup-status-box" id="backupStatusBox">
-              Last backup: Never
-            </div>
-
-            <div class="btn-row-wrap">
-              <button id="saveBackupSettingsBtn" class="btn btn-soft" type="button">Save Backup Schedule</button>
-              <button id="backupNowBtn" class="btn btn-primary" type="button">💾 Back Up Now</button>
-              <button id="downloadBackupBtn" class="btn btn-ghost" type="button">⬇️ Download Backup JSON</button>
-              <label class="btn btn-ghost file-upload-btn">
-                ⬆️ Restore Backup
-                <input id="restoreFileInput" type="file" accept=".json,application/json" hidden />
-              </label>
             </div>
           </div>
 
-          <!-- Export & Email Reports -->
-          <div class="card setup-card">
-            <h2>📧 Export &amp; Email All Balances</h2>
-            <p class="card-desc">
-              Export all customer rewards balances and transaction history as an Excel spreadsheet or PDF, or create a ready-to-send email draft with both attached.
-            </p>
-            <div class="form-group">
-              <label for="settingEmailTo">Recipient Email Address (optional)</label>
-              <input id="settingEmailTo" class="input-md" type="email" placeholder="e.g. owner@cookiespetshop.co.uk" />
-            </div>
-            <div class="btn-row-wrap">
-              <a id="downloadXlsxBtn" class="btn btn-teal" href="/api/export/xlsx">📊 Download Excel (.xlsx)</a>
-              <a id="downloadPdfBtn" class="btn btn-soft" href="/api/export/pdf">📄 Download PDF (.pdf)</a>
-              <button id="createEmailDraftBtn" class="btn btn-primary" type="button">✉️ Create Email Draft (Excel + PDF)</button>
-            </div>
-            <div id="emailDraftResult" class="backup-status-box hidden"></div>
-          </div>
-
-          <!-- Local Card Swiper -->
-          <div class="card setup-card">
-            <h2>💳 Local Card Swiper Setup</h2>
-            <p class="card-desc">
-              Standard USB magnetic/barcode card readers act like a local keyboard and work 100% offline. If your current card terminal only connects to the internet, see the note below or test a USB reader here.
-            </p>
-            <label class="checkbox-card">
-              <input id="settingSwiperEnabled" type="checkbox" checked />
-              <span>Enable instant card-swipe lookup on Find screen</span>
-            </label>
-            <div class="form-group" style="margin-top:12px;">
-              <label for="swiperTestInput">Swipe Test Box (click here and swipe a card)</label>
-              <input id="swiperTestInput" class="input-md" type="text" placeholder="Waiting for swipe or card ID..." />
-            </div>
-            <div id="swiperTestOutput" class="backup-status-box">
-              Cleaned Card ID will appear here (automatically strips magnetic stripe % / ; / ? characters).
-            </div>
-          </div>
-
-          <!-- Demo / Test Data Management -->
-          <div class="card setup-card setup-card-wide">
-            <h2>🧪 Demonstration / Test Customers</h2>
-            <p class="card-desc">
-              This app comes pre-populated with 50 sample customers and 6 months of demo history for testing. Real customers you add are kept completely separate and are never deleted when clearing test data.
-            </p>
-            <div class="test-data-bar">
-              <div class="test-counts">
-                <span>Test Customers: <strong id="setupTestCount">0</strong></span>
-                <span>•</span>
-                <span>Real Customers: <strong id="setupRealCount">0</strong></span>
+          <!-- 1. Store & Default Reward % Settings (Admin Locked: heading only until unlocked) -->
+          <details id="storeSettingsAccordion" class="card setup-accordion admin-section admin-locked">
+            <summary class="accordion-summary">
+              <div class="accordion-title-group">
+                <span class="accordion-icon">🏪</span>
+                <div>
+                  <h2>Store &amp; Default Reward %</h2>
+                  <p class="accordion-sub">Change default reward %, currency, or shop name (new purchases or all historical records)</p>
+                </div>
               </div>
+              <div class="accordion-right">
+                <span class="badge badge-test admin-lock-pill">🔒 Admin Locked</span>
+                <span class="accordion-chevron" aria-hidden="true">▾</span>
+              </div>
+            </summary>
+
+            <form id="settingsForm" class="accordion-body">
+              <p class="card-desc">
+                Sets the default reward % given on purchases (individual customer % can still be customized using code <code>987654321</code>).
+              </p>
+              <div class="form-row-3">
+                <div class="form-group">
+                  <label for="settingDefaultPercent">Default Reward %</label>
+                  <input id="settingDefaultPercent" class="input-lg" type="number" step="0.1" min="0" max="100" required />
+                </div>
+                <div class="form-group">
+                  <label for="settingCurrency">Currency Symbol</label>
+                  <select id="settingCurrency" class="input-lg">
+                    <option value="£">£ (GBP)</option>
+                    <option value="$">$ (USD)</option>
+                    <option value="€">€ (EUR)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="settingShopName">Shop Name</label>
+                  <input id="settingShopName" class="input-lg" type="text" required />
+                </div>
+              </div>
+
+              <div class="percent-scope-box">
+                <strong>When changing Default Reward %, apply to:</strong>
+                <div class="scope-radio-list">
+                  <label class="scope-radio-item">
+                    <input type="radio" name="defaultPercentScope" value="future" checked />
+                    <span>
+                      <strong>New purchases only (Recommended)</strong>
+                      <small class="muted"> — Keeps all historical records and existing customer balances as they were.</small>
+                    </span>
+                  </label>
+                  <label class="scope-radio-item">
+                    <input type="radio" name="defaultPercentScope" value="all" />
+                    <span>
+                      <strong>ALL historical records &amp; balances</strong>
+                      <small class="muted"> — Recalculates past store-rate purchases and balances (custom-% customers stay unchanged).</small>
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="percent-scope-box" style="margin-top: 14px;">
+                <strong>Transaction Deletion Security:</strong>
+                <div class="scope-radio-list">
+                  <label class="scope-radio-item" for="settingDeleteTxRequiresAdmin">
+                    <input id="settingDeleteTxRequiresAdmin" type="checkbox" checked />
+                    <span>
+                      <strong>Require Admin password to delete a transaction</strong>
+                      <small class="muted"> — When unticked, staff can delete a mistakenly entered transaction without entering the Admin password. Deleted rows remain visible marked <strong>DELETED</strong> and are excluded from balances &amp; reports.</small>
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <button class="btn btn-primary btn-lg" type="submit">Save Store Settings</button>
+            </form>
+          </details>
+
+          <!-- 2. BACK UP YOUR DATA (Admin Locked: heading only until unlocked) -->
+          <details id="backupAccordion" class="card setup-accordion admin-section admin-locked">
+            <summary class="accordion-summary">
+              <div class="accordion-title-group">
+                <span class="accordion-icon">💾</span>
+                <div>
+                  <h2>Back Up &amp; Restore Data</h2>
+                  <p class="accordion-sub">Save or restore a full safety copy (Flash Drive, This Computer, or Email)</p>
+                </div>
+              </div>
+              <div class="accordion-right">
+                <span id="backupHeaderPill" class="rate-pill admin-unlocked-pill hidden">Last: Never</span>
+                <span class="badge badge-test admin-lock-pill">🔒 Admin Locked</span>
+                <span class="accordion-chevron" aria-hidden="true">▾</span>
+              </div>
+            </summary>
+
+            <div class="accordion-body">
+              <div class="guide-step">
+                <span class="step-badge">Step 1</span>
+                <strong>How would you like to back up? Click one option below:</strong>
+              </div>
+
+              <div class="backup-choice-grid" role="group" aria-label="Backup Method">
+                <button type="button" class="backup-choice-btn" data-backup-method="usb">
+                  <span class="choice-ico">🔌</span>
+                  <strong>Flash Drive (USB)</strong>
+                  <span class="choice-sub">Save onto a plug-in USB stick</span>
+                </button>
+                <button type="button" class="backup-choice-btn" data-backup-method="disk">
+                  <span class="choice-ico">💻</span>
+                  <strong>This Computer (Disk)</strong>
+                  <span class="choice-sub">Save to a folder on this laptop</span>
+                </button>
+                <button type="button" class="backup-choice-btn" data-backup-method="email">
+                  <span class="choice-ico">✉️</span>
+                  <strong>By Email</strong>
+                  <span class="choice-sub">Send a backup file to an email</span>
+                </button>
+              </div>
+
+              <!-- Sub-panel A: Flash Drive OR Disk (guided, shown only after user chooses USB or Disk) -->
+              <div id="backupMethodFolderPanel" class="guided-panel hidden">
+                <div id="usbOnlyHelp" class="hidden">
+                  <div class="guide-step">
+                    <span class="step-badge">Step 2</span>
+                    <strong>Plug in your USB flash drive, then click it below:</strong>
+                  </div>
+                  <div class="drives-section">
+                    <div class="drives-head">
+                      <span class="detail-label">Available Drives:</span>
+                      <button id="refreshDrivesBtn" class="btn btn-soft btn-sm" type="button">🔄 Check for USB Drive</button>
+                    </div>
+                    <div id="drivesChips" class="drives-chips"></div>
+                  </div>
+                </div>
+
+                <div id="diskOnlyHelp" class="hidden">
+                  <div class="guide-step">
+                    <span class="step-badge">Step 2</span>
+                    <strong>Choose where on this computer to keep backups:</strong>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="settingBackupPath">Chosen Backup Folder</label>
+                  <div class="input-with-btn">
+                    <input id="settingBackupPath" class="input-md" type="text" placeholder="Click Choose Folder →" />
+                    <button id="browseFolderBtn" class="btn btn-soft" type="button">📁 Choose Folder</button>
+                  </div>
+                </div>
+
+                <div class="guide-step">
+                  <span class="step-badge">Step 3</span>
+                  <strong>Optional: Automatic daily backup at closing time</strong>
+                </div>
+                <div class="form-row-2">
+                  <label class="checkbox-card">
+                    <input id="settingAutoBackup" type="checkbox" />
+                    <span>Automatically back up every day</span>
+                  </label>
+                  <div class="form-group">
+                    <label for="settingAutoBackupTime">Time of Day</label>
+                    <input id="settingAutoBackupTime" class="input-md" type="time" value="17:00" />
+                  </div>
+                </div>
+
+                <div class="guide-step">
+                  <span class="step-badge">Step 4</span>
+                  <strong>Save your backup now:</strong>
+                </div>
+                <div class="btn-row-wrap">
+                  <button id="backupNowBtn" class="btn btn-primary btn-lg" type="button">💾 Save Backup Now</button>
+                  <button id="saveBackupSettingsBtn" class="btn btn-soft" type="button">Save Daily Schedule Only</button>
+                </div>
+              </div>
+
+              <!-- Sub-panel B: Email Backup (shown only after user chooses Email) -->
+              <div id="backupMethodEmailPanel" class="guided-panel hidden">
+                <div class="guide-step">
+                  <span class="step-badge">Step 2</span>
+                  <strong>Enter the email address to send your full backup to:</strong>
+                </div>
+                <div class="form-group">
+                  <label for="backupEmailToInput">Email Address</label>
+                  <input id="backupEmailToInput" class="input-lg" type="email" placeholder="e.g. owner@cookiespetshop.co.uk" />
+                </div>
+                <div class="guide-step">
+                  <span class="step-badge">Step 3</span>
+                  <strong>Create the email with your complete customer backup attached:</strong>
+                </div>
+                <button id="emailBackupBtn" class="btn btn-primary btn-lg" type="button">
+                  ✉️ Create Backup Email (All Customers Attached)
+                </button>
+                <div id="backupEmailResult" class="backup-status-box hidden"></div>
+              </div>
+
+              <div class="backup-status-box" id="backupStatusBox">
+                Last backup: Never
+              </div>
+
+              <!-- Collapsed Restore option (Admin protected) -->
+              <details class="restore-disclosure">
+                <summary>Need to upload / restore from a saved backup file?</summary>
+                <div class="restore-disclosure-body">
+                  <p class="muted" style="margin-bottom:10px;">
+                    Only use this if you are moving to a new computer or recovering lost data. Choose a <code>cookies-rewards-backup-*.json</code> file.
+                  </p>
+                  <label id="restoreFileLabel" class="btn btn-soft file-upload-btn">
+                    ⬆️ Choose Backup File to Restore
+                    <input id="restoreFileInput" type="file" accept=".json,application/json" hidden />
+                  </label>
+                </div>
+              </details>
+            </div>
+          </details>
+
+          <!-- 3. DOWNLOAD & EMAIL REPORTS (Admin Locked: heading only until unlocked) -->
+          <details id="downloadReportsAccordion" class="card setup-accordion admin-section admin-locked">
+            <summary class="accordion-summary">
+              <div class="accordion-title-group">
+                <span class="accordion-icon">📥</span>
+                <div>
+                  <h2>Download &amp; Email Reports (Excel &amp; PDF)</h2>
+                  <p class="accordion-sub">Download or email customer balances &amp; activity for any date range</p>
+                </div>
+              </div>
+              <div class="accordion-right">
+                <span class="badge badge-test admin-lock-pill">🔒 Admin Locked</span>
+                <span class="accordion-chevron" aria-hidden="true">▾</span>
+              </div>
+            </summary>
+
+            <div class="accordion-body">
+              <div class="guide-step">
+                <span class="step-badge">Step 1</span>
+                <strong>Pick which dates to include in your report:</strong>
+              </div>
+
+              <div class="preset-chips export-presets">
+                <button class="btn btn-soft btn-sm" data-export-preset="this_week" type="button">This Week</button>
+                <button class="btn btn-soft btn-sm" data-export-preset="last_week" type="button">Last Week</button>
+                <button class="btn btn-soft btn-sm" data-export-preset="this_month" type="button">This Month</button>
+                <button class="btn btn-soft btn-sm" data-export-preset="last_month" type="button">Last Month</button>
+                <button class="btn btn-soft btn-sm" data-export-preset="last_3_months" type="button">Last 3 Months</button>
+                <button class="btn btn-soft btn-sm" data-export-preset="last_year" type="button">Last Year</button>
+                <button class="btn btn-soft btn-sm active-preset" data-export-preset="all" type="button">All Time</button>
+              </div>
+
+              <div class="date-range-group" style="margin-top:12px;">
+                <label for="exportFromDate">From</label>
+                <input id="exportFromDate" class="input-date" type="date" />
+                <label for="exportToDate">To</label>
+                <input id="exportToDate" class="input-date" type="date" />
+                <span id="exportRangeSummary" class="rate-pill">Selected: All Time</span>
+              </div>
+
+              <div class="guide-step" style="margin-top:18px;">
+                <span class="step-badge">Step 2</span>
+                <strong>Choose how you want your report:</strong>
+              </div>
+
               <div class="btn-row-wrap">
-                <button id="setupDeleteTestBtn" class="btn btn-danger btn-lg" type="button">
-                  🗑️ DELETE TEST CUSTOMERS
-                </button>
-                <button id="setupReseedBtn" class="btn btn-ghost" type="button">
-                  ↻ Re-seed 50 Test Customers
-                </button>
+                <a id="downloadXlsxBtn" class="btn btn-teal btn-lg" href="/api/export/xlsx">📊 Download Excel (.xlsx)</a>
+                <a id="downloadPdfBtn" class="btn btn-soft btn-lg" href="/api/export/pdf">📄 Download PDF (.pdf)</a>
+                <button id="toggleExportEmailBtn" class="btn btn-primary btn-lg" type="button">✉️ Email Excel + PDF</button>
               </div>
+
+              <div id="exportEmailPanel" class="guided-panel hidden" style="margin-top:14px;">
+                <div class="form-group">
+                  <label for="settingEmailTo">Recipient Email Address</label>
+                  <input id="settingEmailTo" class="input-lg" type="email" placeholder="e.g. owner@cookiespetshop.co.uk" />
+                </div>
+                <button id="createEmailDraftBtn" class="btn btn-primary btn-lg" type="button">
+                  ✉️ Create Email Draft (Excel + PDF Attached)
+                </button>
+                <div id="emailDraftResult" class="backup-status-box hidden"></div>
+              </div>
+            </div>
+          </details>
+
+          <!-- 4. Local Card Swiper (Initially collapsed) -->
+          <details class="card setup-accordion">
+            <summary class="accordion-summary">
+              <div class="accordion-title-group">
+                <span class="accordion-icon">💳</span>
+                <div>
+                  <h2>Local Card Swiper Setup</h2>
+                  <p class="accordion-sub">Test or toggle USB loyalty card swipe lookup</p>
+                </div>
+              </div>
+              <div class="accordion-right">
+                <span class="accordion-chevron" aria-hidden="true">▾</span>
+              </div>
+            </summary>
+
+            <div class="accordion-body">
+              <p class="card-desc">
+                Standard USB magnetic/barcode card readers act like a local keyboard and work 100% offline.
+              </p>
+              <label class="checkbox-card">
+                <input id="settingSwiperEnabled" type="checkbox" checked />
+                <span>Enable instant card-swipe lookup on Find screen</span>
+              </label>
+              <div class="form-group" style="margin-top:12px;">
+                <label for="swiperTestInput">Swipe Test Box (click here and swipe a card)</label>
+                <input id="swiperTestInput" class="input-md" type="text" placeholder="Waiting for swipe or card ID..." />
+              </div>
+              <div id="swiperTestOutput" class="backup-status-box">
+                Cleaned Card ID will appear here (automatically strips magnetic stripe % / ; / ? characters).
+              </div>
+            </div>
+          </details>
+
+          <!-- 5. Change Admin Password (Admin Locked: heading only until unlocked) -->
+          <details id="changePasswordAccordion" class="card setup-accordion admin-section admin-locked">
+            <summary class="accordion-summary">
+              <div class="accordion-title-group">
+                <span class="accordion-icon">🔑</span>
+                <div>
+                  <h2>Change Admin Password</h2>
+                  <p class="accordion-sub">Update the password used to unlock Admin tools</p>
+                </div>
+              </div>
+              <div class="accordion-right">
+                <span class="badge badge-test admin-lock-pill">🔒 Admin Locked</span>
+                <span class="accordion-chevron" aria-hidden="true">▾</span>
+              </div>
+            </summary>
+
+            <form id="changePasswordForm" class="accordion-body">
+              <div class="form-row-3">
+                <div class="form-group">
+                  <label for="adminCurrentPw">Current Admin Password</label>
+                  <input id="adminCurrentPw" class="input-md" type="password" required />
+                </div>
+                <div class="form-group">
+                  <label for="adminNewPw">New Admin Password</label>
+                  <input id="adminNewPw" class="input-md" type="password" minlength="4" required />
+                </div>
+                <div class="form-group">
+                  <label for="adminConfirmPw">Confirm New Password</label>
+                  <input id="adminConfirmPw" class="input-md" type="password" minlength="4" required />
+                </div>
+              </div>
+              <button class="btn btn-primary btn-lg" type="submit">Update Admin Password</button>
+            </form>
+          </details>
+
+          <!-- 6. Demo / Test Data Management (Initially collapsed) -->
+          <details class="card setup-accordion">
+            <summary class="accordion-summary">
+              <div class="accordion-title-group">
+                <span class="accordion-icon">🧪</span>
+                <div>
+                  <h2>Demo / Test Customers</h2>
+                  <p class="accordion-sub">Remove sample demo customers when you are ready to go live</p>
+                </div>
+              </div>
+              <div class="accordion-right">
+                <span id="setupTestPill" class="rate-pill">7,000 Test</span>
+                <span class="accordion-chevron" aria-hidden="true">▾</span>
+              </div>
+            </summary>
+
+            <div class="accordion-body">
+              <p class="card-desc">
+                This app comes pre-populated with 7,000 sample customers and 10 years of demo history for testing. Real customers you add are kept completely separate and are never deleted when clearing test data.
+              </p>
+              <div class="test-data-bar">
+                <div class="test-counts">
+                  <span>Test Customers: <strong id="setupTestCount">0</strong></span>
+                  <span>•</span>
+                  <span>Real Customers: <strong id="setupRealCount">0</strong></span>
+                </div>
+                <div class="btn-row-wrap">
+                  <button id="setupDeleteTestBtn" class="btn btn-danger btn-lg" type="button">
+                    🗑️ DELETE TEST CUSTOMERS
+                  </button>
+                  <button id="setupReseedBtn" class="btn btn-ghost" type="button">
+                    ↻ Re-seed 7,000 Test Customers
+                  </button>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <!-- 6. Tribute Card: Inspired by Cookie -->
+          <div class="card setup-card cookie-tribute-card">
+            <div class="cookie-tribute-inner">
+              <img src="/assets/cookie-dog.jpg" alt="Cookie the pug" class="cookie-tribute-photo" />
+              <div>
+                <span class="eyebrow">Cookies Pet Corner &amp; Wash</span>
+                <h2 style="margin-top:4px;">Inspired by Cookie 🐾</h2>
+                <p class="card-desc" style="margin-bottom:0;">
+                  Built locally for Cookie’s shop counter — featuring Cookie’s illustrated pug emblem and portrait in tribute to the dog who started it all.
+                </p>
+              </div>
+              <img src="/assets/cookies-logo-dog.png" alt="Cookies Dog Emblem" class="cookie-tribute-emblem" />
             </div>
           </div>
         </div>
@@ -566,15 +867,20 @@
           </div>
 
           <div class="form-row-2">
-            <div class="form-group" id="openingBalanceGroup">
-              <label for="custFormOpeningBalance">Opening / Transferred Balance (<span class="curr-sym">£</span>)</label>
-              <input id="custFormOpeningBalance" class="input-lg" type="number" step="0.01" min="0" placeholder="0.00" />
-              <span class="field-sub">Use this to transfer rewards from your old system.</span>
+            <div class="form-group">
+              <label for="custFormSince">Customer Since</label>
+              <input id="custFormSince" class="input-lg" type="date" />
             </div>
             <div class="form-group">
               <label for="custFormNotes">Pet / Account Notes (optional)</label>
               <input id="custFormNotes" class="input-lg" type="text" placeholder="e.g. Golden Retriever 'Barnaby'" />
             </div>
+          </div>
+
+          <div class="form-group" id="openingBalanceGroup">
+            <label for="custFormOpeningBalance">Opening / Transferred Balance (<span class="curr-sym">£</span>)</label>
+            <input id="custFormOpeningBalance" class="input-lg" type="number" step="0.01" min="0" placeholder="0.00" />
+            <span class="field-sub">Use this to transfer rewards from your old system.</span>
           </div>
 
           <!-- Override-Protected Individual Custom % -->
@@ -629,6 +935,50 @@
       </div>
     </div>
 
+    <!-- MODAL: GIANT REDEEM TILL DISCOUNT CONFIRMATION (No scrolling needed) -->
+    <div id="redeemSuccessModal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="redeemModalTitle">
+      <div class="modal-card modal-sm redeem-modal-card">
+        <img src="/assets/cookies-logo-dog.png" alt="Cookies Logo" class="redeem-modal-logo" />
+        <div class="redeem-modal-badge">REWARDS REDEEMED</div>
+        <h2 id="redeemModalTitle">Take This Discount to the Till</h2>
+        <div id="redeemModalAmount" class="redeem-hero-amount">£0.00</div>
+        <div id="redeemModalCustomer" class="redeem-modal-sub"></div>
+        <div id="redeemModalBalances" class="redeem-modal-balances"></div>
+        <div id="redeemModalTime" class="muted" style="font-size:0.88rem; margin-bottom:18px;"></div>
+        <div class="redeem-modal-actions">
+          <button id="redeemModalPrintBtn" class="btn btn-primary btn-xl btn-block" type="button">
+            🖨️ Print 1-Page Receipt
+          </button>
+          <button id="redeemModalDoneBtn" class="btn btn-teal btn-lg btn-block" type="button">
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: CONFIRM DELETE TRANSACTION -->
+    <div id="deleteTxModal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="deleteTxModalTitle">
+      <div class="modal-card modal-sm">
+        <div class="modal-header">
+          <h2 id="deleteTxModalTitle">Delete Transaction?</h2>
+          <button id="closeDeleteTxModalBtn" class="btn btn-ghost btn-sm" type="button">✕</button>
+        </div>
+        <div id="deleteTxSummary" class="override-box" style="margin-bottom: 14px;"></div>
+        <p class="card-desc">
+          This transaction will <strong>remain in the customer’s history marked as DELETED</strong> so you keep a clear record, and it will no longer be counted toward their reward balance or shop reports.
+        </p>
+        <div id="deleteTxAdminBox" class="form-group hidden">
+          <label for="deleteTxAdminPw">Admin Password Required</label>
+          <input id="deleteTxAdminPw" class="input-lg" type="password" placeholder="Enter Admin password" autocomplete="off" />
+        </div>
+        <div id="deleteTxError" class="form-error hidden"></div>
+        <div class="modal-footer">
+          <button id="cancelDeleteTxBtn" class="btn btn-ghost" type="button">Cancel</button>
+          <button id="confirmDeleteTxBtn" class="btn btn-danger btn-lg" type="button">🗑️ Yes, Mark DELETED</button>
+        </div>
+      </div>
+    </div>
+
     <!-- MODAL: 1-PAGE PRINTABLE RECEIPT -->
     <div id="receiptModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
       <div class="modal-card modal-receipt-wrap">
@@ -647,6 +997,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=2"></script>
+  <script src="/app.js?v=11"></script>
 </body>
 </html>

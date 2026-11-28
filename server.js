@@ -1,13 +1,18 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const {
   OVERRIDE_CODE,
   AppError,
   initDatabase,
   getSettings,
   updateSettings,
+  verifyAdminPassword,
+  changeAdminPassword,
+  updateDefaultRewardPercent,
   findCustomers,
+  findCustomersPage,
   getCustomerWithHistory,
   createCustomer,
   updateCustomer,
@@ -15,6 +20,7 @@ const {
   addPurchase,
   redeemRewards,
   getTransactionReceipt,
+  deleteTransaction,
   deleteTestCustomers,
   getCounts,
   getAnalysis,
@@ -42,6 +48,8 @@ const MIME_TYPES = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
   '.ico': 'image/x-icon',
 };
 
@@ -104,6 +112,27 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
   const db = initDatabase(dbPath);
   ensureInitialSeed(db);
   const stopScheduler = enableScheduler ? startDailyBackupScheduler(db) : () => {};
+  const adminTokens = new Set();
+
+  function getAdminToken(req, urlObj) {
+    const headerToken = req.headers['x-admin-token'];
+    if (headerToken && typeof headerToken === 'string') return headerToken.trim();
+    const queryToken = urlObj.searchParams.get('admin_token');
+    return queryToken ? queryToken.trim() : '';
+  }
+
+  function isAdminAuthorized(req, urlObj) {
+    const token = getAdminToken(req, urlObj);
+    return Boolean(token && adminTokens.has(token));
+  }
+
+  function requireAdmin(req, urlObj, res) {
+    if (!isAdminAuthorized(req, urlObj)) {
+      sendJson(res, 401, { error: 'Admin password required. Please unlock Admin Access in Setup.' });
+      return false;
+    }
+    return true;
+  }
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -117,8 +146,9 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
           const settings = getSettings(db);
           const counts = getCounts(db);
           const todayStats = getAnalysis(db, 'day').summary;
-          const recentCustomers = findCustomers(db, '', 200);
+          const page = findCustomersPage(db, { query: '', limit: 120, offset: 0 });
           return sendJson(res, 200, {
+            api_version: 10,
             settings,
             counts,
             today: {
@@ -126,15 +156,22 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
               earned_pence: todayStats.today_earned_pence,
               redeemed_pence: todayStats.today_redeemed_pence,
             },
-            customers: recentCustomers,
+            customers: page.customers,
+            total: page.total,
+            has_more: page.has_more,
           });
         }
 
         if (method === 'GET' && pathname === '/api/customers') {
           const q = urlObj.searchParams.get('q') || '';
-          const limit = Number(urlObj.searchParams.get('limit') || 100);
-          const customers = findCustomers(db, q, limit);
-          return sendJson(res, 200, { customers, query: q, cleaned_card: sanitizeCardNumber(q) });
+          const limit = Number(urlObj.searchParams.get('limit') || 120);
+          const offset = Number(urlObj.searchParams.get('offset') || 0);
+          const page = findCustomersPage(db, { query: q, limit, offset });
+          return sendJson(res, 200, {
+            ...page,
+            query: q,
+            cleaned_card: sanitizeCardNumber(q),
+          });
         }
 
         if (method === 'POST' && pathname === '/api/customers') {
@@ -172,10 +209,26 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
           return sendJson(res, 201, redeemRewards(db, id, body));
         }
 
+        const txDeleteMatch = pathname.match(/^\/api\/transactions\/(\d+)\/delete$/);
         const txMatch = pathname.match(/^\/api\/transactions\/(\d+)$/);
         if (txMatch && method === 'GET') {
-          const txId = Number(txMatch[1]);
-          return sendJson(res, 200, getTransactionReceipt(db, txId));
+          return sendJson(res, 200, getTransactionReceipt(db, Number(txMatch[1])));
+        }
+        if ((txDeleteMatch && method === 'POST') || (txMatch && method === 'DELETE')) {
+          const txId = Number((txDeleteMatch || txMatch)[1]);
+          const body = await readJsonBody(req);
+          const currentSettings = getSettings(db);
+          if (currentSettings.delete_tx_requires_admin === '1') {
+            const tokenOk = isAdminAuthorized(req, urlObj);
+            const pwOk = body.admin_password && verifyAdminPassword(db, String(body.admin_password));
+            if (!tokenOk && !pwOk) {
+              return sendJson(res, 401, {
+                error: 'Admin password required to delete transactions.',
+                requires_admin: true,
+              });
+            }
+          }
+          return sendJson(res, 200, deleteTransaction(db, txId));
         }
 
         if (method === 'POST' && pathname === '/api/verify-override-code') {
@@ -194,28 +247,68 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
           return sendJson(res, 200, getAnalysis(db, { period, from, to }));
         }
 
+        if (method === 'GET' && pathname === '/api/admin/status') {
+          return sendJson(res, 200, { authenticated: isAdminAuthorized(req, urlObj) });
+        }
+
+        if (method === 'POST' && pathname === '/api/admin/login') {
+          const body = await readJsonBody(req);
+          if (!verifyAdminPassword(db, body.password || '')) {
+            return sendJson(res, 401, { error: 'Incorrect admin password.' });
+          }
+          const token = crypto.randomBytes(24).toString('hex');
+          adminTokens.add(token);
+          return sendJson(res, 200, { ok: true, token });
+        }
+
+        if (method === 'POST' && pathname === '/api/admin/logout') {
+          const token = getAdminToken(req, urlObj);
+          if (token) adminTokens.delete(token);
+          return sendJson(res, 200, { ok: true });
+        }
+
+        if (method === 'POST' && pathname === '/api/admin/change-password') {
+          if (!requireAdmin(req, urlObj, res)) return;
+          const body = await readJsonBody(req);
+          const result = changeAdminPassword(db, body);
+          return sendJson(res, 200, result);
+        }
+
+        if (method === 'POST' && pathname === '/api/admin/default-percent') {
+          if (!requireAdmin(req, urlObj, res)) return;
+          const body = await readJsonBody(req);
+          const result = updateDefaultRewardPercent(db, body);
+          return sendJson(res, 200, result);
+        }
+
         if (method === 'GET' && pathname === '/api/settings') {
           return sendJson(res, 200, { settings: getSettings(db), counts: getCounts(db) });
         }
 
         if (method === 'PUT' && pathname === '/api/settings') {
           const body = await readJsonBody(req);
+          const keys = Object.keys(body || {});
+          const nonAdminOnly = keys.every((k) => k === 'card_swiper_enabled');
+          if (!nonAdminOnly && !requireAdmin(req, urlObj, res)) return;
           const settings = updateSettings(db, body);
           return sendJson(res, 200, { settings, counts: getCounts(db) });
         }
 
         if (method === 'GET' && pathname === '/api/drives') {
+          if (!requireAdmin(req, urlObj, res)) return;
           const drives = await listDrives();
           return sendJson(res, 200, { drives });
         }
 
         if (method === 'POST' && pathname === '/api/browse-folder') {
+          if (!requireAdmin(req, urlObj, res)) return;
           const body = await readJsonBody(req);
           const selected = await browseForFolder(body.initialPath || '');
           return sendJson(res, 200, { path: selected, cancelled: !selected });
         }
 
         if (method === 'POST' && pathname === '/api/backup/now') {
+          if (!requireAdmin(req, urlObj, res)) return;
           const body = await readJsonBody(req);
           const settings = getSettings(db);
           const targetDir = body.path || settings.backup_path || path.join(__dirname, 'backups');
@@ -224,9 +317,13 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
         }
 
         if (method === 'GET' && pathname === '/api/backup/download') {
+          if (!requireAdmin(req, urlObj, res)) return;
           const payload = exportAllData(db);
           const dateSlug = new Date().toISOString().slice(0, 10);
-          const buf = Buffer.from(JSON.stringify(payload, null, 2), 'utf8');
+          const jsonStr = payload.customers.length > 500
+            ? JSON.stringify(payload)
+            : JSON.stringify(payload, null, 2);
+          const buf = Buffer.from(jsonStr, 'utf8');
           return sendBinary(
             res,
             200,
@@ -237,51 +334,142 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
         }
 
         if (method === 'POST' && pathname === '/api/backup/restore') {
-          const body = await readJsonBody(req, 50 * 1024 * 1024);
+          if (!requireAdmin(req, urlObj, res)) return;
+          const body = await readJsonBody(req, 100 * 1024 * 1024);
           const result = restoreAllData(db, body);
           return sendJson(res, 200, { ...result, counts: getCounts(db), settings: getSettings(db) });
         }
 
-        if (method === 'GET' && pathname === '/api/export/xlsx') {
+        if ((method === 'POST' || method === 'GET') && pathname === '/api/backup/email-draft') {
+          if (!requireAdmin(req, urlObj, res)) return;
+          const body = method === 'POST' ? await readJsonBody(req) : {};
           const settings = getSettings(db);
-          const customers = getAllCustomersForExport(db);
-          const transactions = getAllTransactionsForExport(db);
+          const payload = exportAllData(db);
+          const currency = settings.currency_symbol || '£';
+          const totalBal = payload.customers.reduce(
+            (s, c) => s + Number(c.rewards_balance_pence || 0),
+            0
+          );
+          const dateSlug = new Date().toISOString().slice(0, 10);
+          const backupFilename = `cookies-rewards-backup-${dateSlug}.json`;
+          const jsonStr = payload.customers.length > 500
+            ? JSON.stringify(payload)
+            : JSON.stringify(payload, null, 2);
+          const backupBuf = Buffer.from(jsonStr, 'utf8');
+          const to = String(
+            body.to || urlObj.searchParams.get('to') || settings.default_email_to || ''
+          ).trim();
+          const subject = `${settings.shop_name || 'Cookies Pet Shop'} - Full Rewards Backup (${dateSlug})`;
+          const bodyText = [
+            `Hello,`,
+            ``,
+            `Attached is a full backup of ${settings.shop_name || 'Cookies Pet Shop'} (all customers, balances, settings, and transaction history).`,
+            ``,
+            `Backup Summary (${new Date().toLocaleString('en-GB', { hour12: false })}):`,
+            `- Total Customers: ${payload.customers.length}`,
+            `- Total Outstanding Rewards Balance: ${formatMoney(totalBal, currency)}`,
+            `- Total Transactions Recorded: ${payload.transactions.length}`,
+            ``,
+            `To restore this backup later: open Setup -> Backup & Flash Drive -> Restore Backup and select ${backupFilename}.`,
+            ``,
+            `Sent from Cookies Reward Center.`,
+          ].join('\n');
+
+          const emlBuf = generateEmailDraftEml({
+            to,
+            subject,
+            bodyText,
+            attachments: [
+              {
+                filename: backupFilename,
+                contentType: 'application/json; charset=utf-8',
+                buffer: backupBuf,
+              },
+            ],
+          });
+
+          if (method === 'POST' && body.mode === 'save_and_open') {
+            fs.mkdirSync(EXPORTS_DIR, { recursive: true });
+            const emlPath = path.join(EXPORTS_DIR, `cookies-backup-email-${dateSlug}.eml`);
+            fs.writeFileSync(emlPath, emlBuf);
+            if (!body.skipLaunch) {
+              openInExplorer(emlPath, true);
+            }
+            return sendJson(res, 200, {
+              ok: true,
+              file_path: emlPath,
+              backup_filename: backupFilename,
+              customer_count: payload.customers.length,
+              download_url: `/api/backup/email-draft?to=${encodeURIComponent(to)}&admin_token=${encodeURIComponent(getAdminToken(req, urlObj))}`,
+              mailto_url: `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyText)}`,
+            });
+          }
+
+          return sendBinary(
+            res,
+            200,
+            emlBuf,
+            'message/rfc822',
+            `cookies-backup-email-${dateSlug}.eml`
+          );
+        }
+
+        if (method === 'GET' && pathname === '/api/export/xlsx') {
+          if (!requireAdmin(req, urlObj, res)) return;
+          const from = urlObj.searchParams.get('from') || '';
+          const to = urlObj.searchParams.get('to') || '';
+          const settings = getSettings(db);
+          const customers = getAllCustomersForExport(db, { from, to });
+          const transactions = getAllTransactionsForExport(db, { from, to });
           const buf = generateCustomersWorkbook({ customers, transactions, settings });
           const dateSlug = new Date().toISOString().slice(0, 10);
+          const rangeSlug = from || to ? `${from || 'start'}_to_${to || dateSlug}` : dateSlug;
           return sendBinary(
             res,
             200,
             buf,
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            `cookies-rewards-balances-${dateSlug}.xlsx`
+            `cookies-rewards-balances-${rangeSlug}.xlsx`
           );
         }
 
         if (method === 'GET' && pathname === '/api/export/pdf') {
+          if (!requireAdmin(req, urlObj, res)) return;
+          const from = urlObj.searchParams.get('from') || '';
+          const to = urlObj.searchParams.get('to') || '';
           const settings = getSettings(db);
-          const customers = getAllCustomersForExport(db);
-          const buf = generateCustomersPdf({ customers, settings });
+          const customers = getAllCustomersForExport(db, { from, to });
+          const periodLabel =
+            from && to ? `${from} to ${to}` : from ? `From ${from}` : to ? `Up to ${to}` : 'All Time';
+          const buf = generateCustomersPdf({ customers, settings, periodLabel });
           const dateSlug = new Date().toISOString().slice(0, 10);
+          const rangeSlug = from || to ? `${from || 'start'}_to_${to || dateSlug}` : dateSlug;
           return sendBinary(
             res,
             200,
             buf,
             'application/pdf',
-            `cookies-rewards-balances-${dateSlug}.pdf`
+            `cookies-rewards-balances-${rangeSlug}.pdf`
           );
         }
 
         if (method === 'POST' && pathname === '/api/export/email-draft') {
+          if (!requireAdmin(req, urlObj, res)) return;
           const body = await readJsonBody(req);
+          const from = String(body.from || '').trim();
+          const toDate = String(body.toDate || '').trim();
           const settings = getSettings(db);
-          const customers = getAllCustomersForExport(db);
-          const transactions = getAllTransactionsForExport(db);
+          const customers = getAllCustomersForExport(db, { from, to: toDate });
+          const transactions = getAllTransactionsForExport(db, { from, to: toDate });
           const currency = settings.currency_symbol || '£';
           const totalBal = customers.reduce((s, c) => s + Number(c.rewards_balance_pence || 0), 0);
           const dateSlug = new Date().toISOString().slice(0, 10);
+          const periodLabel =
+            from && toDate ? `${from} to ${toDate}` : from ? `From ${from}` : toDate ? `Up to ${toDate}` : 'All Time';
+          const rangeSlug = from || toDate ? `${from || 'start'}_to_${toDate || dateSlug}` : dateSlug;
 
           const xlsxBuf = generateCustomersWorkbook({ customers, transactions, settings });
-          const pdfBuf = generateCustomersPdf({ customers, settings });
+          const pdfBuf = generateCustomersPdf({ customers, settings, periodLabel });
 
           const to = String(body.to || settings.default_email_to || '').trim();
           const includeXlsx = body.includeXlsx !== false;
@@ -289,14 +477,14 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
           const attachments = [];
           if (includeXlsx) {
             attachments.push({
-              filename: `cookies-rewards-balances-${dateSlug}.xlsx`,
+              filename: `cookies-rewards-balances-${rangeSlug}.xlsx`,
               contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
               buffer: xlsxBuf,
             });
           }
           if (includePdf) {
             attachments.push({
-              filename: `cookies-rewards-balances-${dateSlug}.pdf`,
+              filename: `cookies-rewards-balances-${rangeSlug}.pdf`,
               contentType: 'application/pdf',
               buffer: pdfBuf,
             });
@@ -305,26 +493,27 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
           const bodyText = [
             `Hello,`,
             ``,
-            `Please find attached the latest ${settings.shop_name || 'Cookies Pet Shop'} customer rewards report.`,
+            `Please find attached the ${settings.shop_name || 'Cookies Pet Shop'} customer rewards report (${periodLabel}).`,
             ``,
             `Summary (${new Date().toLocaleString('en-GB', { hour12: false })}):`,
-            `- Total Customers: ${customers.length}`,
+            `- Period: ${periodLabel}`,
+            `- Customers Included: ${customers.length}`,
             `- Total Outstanding Rewards Balance: ${formatMoney(totalBal, currency)}`,
-            `- Total Transactions Recorded: ${transactions.length}`,
+            `- Transactions in Period: ${transactions.length}`,
             ``,
             `Sent from Cookies Reward Center.`,
           ].join('\n');
 
           const emlBuf = generateEmailDraftEml({
             to,
-            subject: `${settings.shop_name || 'Cookies Pet Shop'} - Customer Rewards Balances (${dateSlug})`,
+            subject: `${settings.shop_name || 'Cookies Pet Shop'} - Rewards Report (${periodLabel})`,
             bodyText,
             attachments,
           });
 
           if (body.mode === 'save_and_open') {
             fs.mkdirSync(EXPORTS_DIR, { recursive: true });
-            const emlPath = path.join(EXPORTS_DIR, `cookies-rewards-email-${dateSlug}.eml`);
+            const emlPath = path.join(EXPORTS_DIR, `cookies-rewards-email-${rangeSlug}.eml`);
             fs.writeFileSync(emlPath, emlBuf);
             if (!body.skipLaunch) {
               openInExplorer(emlPath, true);
@@ -334,7 +523,7 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
               file_path: emlPath,
               summary_text: bodyText,
               mailto_url: `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(
-                `${settings.shop_name || 'Cookies Pet Shop'} - Customer Rewards Balances (${dateSlug})`
+                `${settings.shop_name || 'Cookies Pet Shop'} - Rewards Report (${periodLabel})`
               )}&body=${encodeURIComponent(bodyText)}`,
             });
           }
@@ -344,7 +533,7 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
             200,
             emlBuf,
             'message/rfc822',
-            `cookies-rewards-email-${dateSlug}.eml`
+            `cookies-rewards-email-${rangeSlug}.eml`
           );
         }
 

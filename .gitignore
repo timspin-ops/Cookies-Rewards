@@ -7,7 +7,8 @@ exports/
 *.sqlite-shm
 *.eml
 
-# Dependencies & OS files
+# Dependencies, bundled portable runtime & OS files
 node_modules/
+runtime/
 .DS_Store
 Thumbs.db
