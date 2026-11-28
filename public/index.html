@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cookies Reward Center</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar no-print">
+      <div class="topbar-inner">
+        <button id="brandHomeBtn" class="brand-btn" type="button" title="Go to Find & Home">
+          <span class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 48 48" width="38" height="38" fill="none">
+              <circle cx="24" cy="24" r="22" fill="#D97706" stroke="#92400E" stroke-width="2.5"/>
+              <circle cx="17" cy="18" r="3.2" fill="#FFFBEB"/>
+              <circle cx="24" cy="14.5" r="3.2" fill="#FFFBEB"/>
+              <circle cx="31" cy="18" r="3.2" fill="#FFFBEB"/>
+              <path d="M16.5 29.5c0-4.2 3.3-7.5 7.5-7.5s7.5 3.3 7.5 7.5c0 2.6-2.1 4.5-4.7 4.5-1.2 0-2-.4-2.8-.4s-1.6.4-2.8.4c-2.6 0-4.7-1.9-4.7-4.5Z" fill="#FFFBEB"/>
+            </svg>
+          </span>
+          <span class="brand-text">
+            <span class="brand-title">Cookies Reward Center</span>
+            <span id="shopSubtitle" class="brand-sub">Cookies Pet Shop • Local Counter System</span>
+          </span>
+        </button>
+
+        <nav class="main-nav" aria-label="Primary Navigation">
+          <button class="nav-btn active" data-view="home" type="button">
+            <span class="nav-ico">🔍</span><span>Find</span>
+          </button>
+          <button class="nav-btn" data-action="open-add-customer" type="button">
+            <span class="nav-ico">➕</span><span>Add Customer</span>
+          </button>
+          <button class="nav-btn" data-view="analysis" type="button">
+            <span class="nav-ico">📊</span><span>Analysis</span>
+          </button>
+          <button class="nav-btn" data-view="setup" type="button">
+            <span class="nav-ico">⚙️</span><span>Setup</span>
+          </button>
+        </nav>
+
+        <div class="topbar-meta">
+          <span id="rateBadge" class="rate-pill">Store Rate: 5%</span>
+        </div>
+      </div>
+
+      <!-- Demo Banner -->
+      <div id="demoBanner" class="demo-banner hidden">
+        <div class="demo-banner-inner">
+          <div class="demo-banner-text">
+            <span class="demo-pill">DEMO DATA</span>
+            <span id="demoBannerMsg">50 test customers loaded with 6 months of sample history for demonstration.</span>
+          </div>
+          <button id="bannerDeleteTestBtn" class="btn btn-danger btn-sm" type="button">
+            DELETE TEST CUSTOMERS
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-container no-print">
+      <!-- Toast Notification -->
+      <div id="toastArea" class="toast-area" aria-live="polite"></div>
+
+      <!-- VIEW: HOME / FIND -->
+      <section id="view-home" class="view active">
+        <div class="hero-cards">
+          <!-- FIND CARD -->
+          <div class="card hero-card hero-find">
+            <div class="card-head">
+              <div>
+                <span class="eyebrow">Step 1 • Look Up Account</span>
+                <h1>FIND Customer</h1>
+              </div>
+              <span class="card-badge-icon">🔍</span>
+            </div>
+            <p class="card-desc">
+              Search by <strong>Name</strong>, <strong>Telephone</strong>, <strong>Address</strong>, or <strong>Swipe Loyalty Card</strong>.
+            </p>
+            <div class="search-row">
+              <input
+                id="searchInput"
+                class="input-xl"
+                type="search"
+                placeholder="Type name, phone, address, or swipe card..."
+                autocomplete="off"
+                autofocus
+              />
+              <button id="clearSearchBtn" class="btn btn-ghost hidden" type="button">Clear</button>
+            </div>
+            <div class="search-meta">
+              <span id="searchCountLabel">Showing recent customers</span>
+              <span class="swiper-hint" id="swiperStatusChip">💳 Card Swiper Ready</span>
+            </div>
+          </div>
+
+          <!-- ADD CUSTOMER & QUICK STATS CARD -->
+          <div class="card hero-card hero-add">
+            <div class="card-head">
+              <div>
+                <span class="eyebrow">New Shopper or Old Book Transfer</span>
+                <h2>ADD Customer</h2>
+              </div>
+              <span class="card-badge-icon">🐾</span>
+            </div>
+            <p class="card-desc">
+              Set up a new account (at least 1 contact field required) and optionally transfer an existing balance from the old system.
+            </p>
+            <button id="heroAddCustomerBtn" class="btn btn-primary btn-xl btn-block" type="button">
+              ➕ ADD NEW CUSTOMER
+            </button>
+
+            <div class="mini-stats-row">
+              <div class="mini-stat">
+                <span class="mini-stat-label">Today's Sales</span>
+                <strong id="homeTodaySales">£0.00</strong>
+              </div>
+              <div class="mini-stat">
+                <span class="mini-stat-label">Today's Rewards</span>
+                <strong id="homeTodayRewards">£0.00</strong>
+              </div>
+              <div class="mini-stat">
+                <span class="mini-stat-label">Customers</span>
+                <strong id="homeTotalCustomers">0</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Customer Results Grid -->
+        <div class="results-section">
+          <div class="section-header">
+            <h2 id="resultsHeading">Customers</h2>
+            <div class="results-actions">
+              <button id="homeGoAnalysisBtn" class="btn btn-soft btn-sm" type="button">📊 View Analysis</button>
+              <button id="homeGoBackupBtn" class="btn btn-soft btn-sm" type="button">💾 Backup & Export</button>
+            </div>
+          </div>
+          <div id="customerGrid" class="customer-grid"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: CUSTOMER ACCOUNT DETAIL -->
+      <section id="view-customer" class="view">
+        <div class="breadcrumb-row">
+          <button id="backToFindBtn" class="btn btn-ghost" type="button">← Back to Find</button>
+          <div class="breadcrumb-actions">
+            <button id="editCustomerBtn" class="btn btn-soft" type="button">✏️ Edit Customer / %</button>
+            <button id="printBalanceReceiptBtn" class="btn btn-soft" type="button">🖨️ Print Balance Receipt</button>
+          </div>
+        </div>
+
+        <!-- Customer Header Card -->
+        <div class="card customer-hero-card">
+          <div class="customer-hero-main">
+            <div>
+              <div class="customer-name-line">
+                <h1 id="custNameHeading">Customer Name</h1>
+                <span id="custTestBadge" class="badge badge-test hidden">TEST CUSTOMER</span>
+                <span id="custRateBadge" class="badge badge-rate">5% Rewards</span>
+              </div>
+              <div class="customer-details-grid">
+                <div><span class="detail-label">📞 Phone:</span> <span id="custPhoneText">—</span></div>
+                <div><span class="detail-label">🏠 Address:</span> <span id="custAddressText">—</span></div>
+                <div><span class="detail-label">💳 Card ID:</span> <span id="custCardText">—</span></div>
+                <div><span class="detail-label">📝 Notes:</span> <span id="custNotesText">—</span></div>
+              </div>
+            </div>
+
+            <div class="balance-display-box">
+              <span class="balance-label">Current Rewards Balance</span>
+              <div id="custBalanceBig" class="balance-amount">£0.00</div>
+              <div class="balance-substats">
+                <span>Spent: <strong id="custTotalSpent">£0.00</strong></span>
+                <span>•</span>
+                <span>Earned: <strong id="custTotalEarned">£0.00</strong></span>
+                <span>•</span>
+                <span>Used: <strong id="custTotalRedeemed">£0.00</strong></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Post-Transaction Callout Banner (Till Discount / Purchase Added) -->
+        <div id="txResultBanner" class="tx-result-banner hidden">
+          <div class="tx-result-content">
+            <div class="tx-result-title" id="txResultTitle">Action Complete</div>
+            <div class="tx-result-sub" id="txResultSub"></div>
+            <div class="tx-result-balances" id="txResultBalances"></div>
+          </div>
+          <div class="tx-result-actions">
+            <button id="txResultPrintBtn" class="btn btn-primary btn-lg" type="button">
+              🖨️ Print 1-Page Receipt
+            </button>
+            <button id="txResultDismissBtn" class="btn btn-ghost" type="button">Dismiss</button>
+          </div>
+        </div>
+
+        <!-- Two Big Action Cards: ADD PURCHASE & REDEEM REWARDS -->
+        <div class="action-cards-grid">
+          <!-- ADD PURCHASE -->
+          <form id="addPurchaseForm" class="card action-card action-purchase">
+            <div class="card-head">
+              <div>
+                <span class="eyebrow">Earn Rewards</span>
+                <h2>ADD Purchase</h2>
+              </div>
+              <span class="card-badge-icon">🛒</span>
+            </div>
+            <p class="card-desc">
+              Enter total spent by customer. Reward is calculated automatically at <strong id="purchaseRateLabel">5%</strong>.
+            </p>
+            <div class="form-group">
+              <label for="purchaseAmountInput">Amount Spent (<span class="curr-sym">£</span>)</label>
+              <input
+                id="purchaseAmountInput"
+                class="input-xl"
+                type="number"
+                step="0.01"
+                min="0.01"
+                placeholder="e.g. 24.50"
+                required
+              />
+            </div>
+            <div class="preview-pill" id="purchaseRewardPreview">
+              Reward to add: <strong>+£0.00</strong>
+            </div>
+            <div class="form-group">
+              <label for="purchaseNoteInput">Item / Note (optional)</label>
+              <input
+                id="purchaseNoteInput"
+                class="input-md"
+                type="text"
+                placeholder="e.g. Dog food 12kg & treats"
+              />
+            </div>
+            <button class="btn btn-primary btn-xl btn-block" type="submit">
+              ➕ ADD PURCHASE &amp; SAVE REWARDS
+            </button>
+          </form>
+
+          <!-- REDEEM REWARDS -->
+          <form id="redeemForm" class="card action-card action-redeem">
+            <div class="card-head">
+              <div>
+                <span class="eyebrow">Take Off Till Total</span>
+                <h2>Use / Redeem Rewards</h2>
+              </div>
+              <span class="card-badge-icon">🎟️</span>
+            </div>
+            <p class="card-desc">
+              Deduct rewards here, then apply the discount on the shop till. Available: <strong id="redeemAvailLabel">£0.00</strong>
+            </p>
+            <div class="form-group">
+              <label for="redeemAmountInput">Discount Amount to Use (<span class="curr-sym">£</span>)</label>
+              <div class="input-with-btn">
+                <input
+                  id="redeemAmountInput"
+                  class="input-xl"
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  placeholder="e.g. 5.00"
+                  required
+                />
+                <button id="useFullBalanceBtn" class="btn btn-soft" type="button">Use Full</button>
+              </div>
+            </div>
+            <div class="preview-pill preview-teal" id="redeemBalancePreview">
+              Balance after discount: <strong>£0.00</strong>
+            </div>
+            <div class="form-group">
+              <label for="redeemNoteInput">Till Note (optional)</label>
+              <input
+                id="redeemNoteInput"
+                class="input-md"
+                type="text"
+                placeholder="e.g. Discount taken off till"
+              />
+            </div>
+            <button id="redeemSubmitBtn" class="btn btn-teal btn-xl btn-block" type="submit">
+              🎟️ REDEEM REWARDS FOR TILL
+            </button>
+          </form>
+        </div>
+
+        <!-- Transaction History -->
+        <div class="card history-card">
+          <div class="section-header">
+            <div>
+              <h2>Date &amp; Time Stamped History</h2>
+              <p class="muted">Every purchase, reward earned, transfer, and till redemption.</p>
+            </div>
+            <span id="txCountBadge" class="rate-pill">0 rows</span>
+          </div>
+          <div id="txHistoryContainer" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: ANALYSIS -->
+      <section id="view-analysis" class="view">
+        <div class="page-head-row">
+          <div>
+            <h1>Rewards &amp; Sales Analysis</h1>
+            <p class="muted">Track customer purchases, rewards earned, and discounts redeemed by Day, Week, or Month.</p>
+          </div>
+          <div class="segmented" role="tablist" aria-label="Analysis Period">
+            <button class="seg-btn" data-period="day" type="button">Day (30d)</button>
+            <button class="seg-btn" data-period="week" type="button">Week (26w)</button>
+            <button class="seg-btn active" data-period="month" type="button">Month (7m)</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="card kpi-card">
+            <span class="kpi-label">Total Purchases Recorded</span>
+            <strong id="kpiTotalPurchases" class="kpi-val">£0.00</strong>
+          </div>
+          <div class="card kpi-card">
+            <span class="kpi-label">Rewards Earned</span>
+            <strong id="kpiTotalEarned" class="kpi-val text-amber">£0.00</strong>
+          </div>
+          <div class="card kpi-card">
+            <span class="kpi-label">Rewards Redeemed at Till</span>
+            <strong id="kpiTotalRedeemed" class="kpi-val text-teal">£0.00</strong>
+          </div>
+          <div class="card kpi-card">
+            <span class="kpi-label">Unspent Balance Liability</span>
+            <strong id="kpiOutstanding" class="kpi-val">£0.00</strong>
+          </div>
+        </div>
+
+        <div class="card chart-card">
+          <div class="section-header">
+            <h2 id="chartTitle">Monthly Spend &amp; Rewards</h2>
+            <div class="chart-legend">
+              <span class="leg-item"><span class="dot dot-spend"></span>Purchases</span>
+              <span class="leg-item"><span class="dot dot-earned"></span>Rewards Earned</span>
+              <span class="leg-item"><span class="dot dot-redeemed"></span>Rewards Used</span>
+            </div>
+          </div>
+          <div id="analysisChartWrap" class="chart-wrap"></div>
+        </div>
+
+        <div class="analysis-tables-grid">
+          <div class="card">
+            <h2>Period Breakdown</h2>
+            <div id="analysisBreakdownTable" class="table-wrap"></div>
+          </div>
+          <div class="card">
+            <h2>Top Customers (Click to Open)</h2>
+            <div id="topCustomersTable" class="table-wrap"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: SETUP (GEAR) -->
+      <section id="view-setup" class="view">
+        <div class="page-head-row">
+          <div>
+            <h1>⚙️ Setup &amp; Shop Tools</h1>
+            <p class="muted">Configure reward percentages, flash-drive backups, Excel/PDF exports, card swiper, and demo data.</p>
+          </div>
+        </div>
+
+        <div class="setup-grid">
+          <!-- Store & Reward % Settings -->
+          <form id="settingsForm" class="card setup-card">
+            <h2>🏪 Store &amp; Default Reward %</h2>
+            <p class="card-desc">
+              Sets the default reward % applied to all purchases (unless an individual customer has a custom % unlocked with code <code>987654321</code>).
+            </p>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="settingDefaultPercent">Default Reward %</label>
+                <input id="settingDefaultPercent" class="input-lg" type="number" step="0.1" min="0" max="100" required />
+              </div>
+              <div class="form-group">
+                <label for="settingCurrency">Currency Symbol</label>
+                <select id="settingCurrency" class="input-lg">
+                  <option value="£">£ (GBP)</option>
+                  <option value="$">$ (USD)</option>
+                  <option value="€">€ (EUR)</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="settingShopName">Shop Name (shown on receipts &amp; reports)</label>
+              <input id="settingShopName" class="input-md" type="text" required />
+            </div>
+            <button class="btn btn-primary btn-lg" type="submit">Save Store Settings</button>
+          </form>
+
+          <!-- Backup & Daily Auto-Backup -->
+          <div class="card setup-card">
+            <h2>💾 Backup &amp; Flash Drive</h2>
+            <p class="card-desc">
+              Choose a local folder or USB flash drive. Backups save both a full <code>.sqlite</code> database copy and a readable <code>.json</code> copy.
+            </p>
+
+            <div class="drives-section">
+              <div class="drives-head">
+                <span class="detail-label">Detected Drives (Plug in USB &amp; refresh):</span>
+                <button id="refreshDrivesBtn" class="btn btn-ghost btn-sm" type="button">🔄 Refresh Drives</button>
+              </div>
+              <div id="drivesChips" class="drives-chips"></div>
+            </div>
+
+            <div class="form-group">
+              <label for="settingBackupPath">Backup Folder / Flash Drive Path</label>
+              <div class="input-with-btn">
+                <input id="settingBackupPath" class="input-md" type="text" placeholder="e.g. E:\CookiesBackups" />
+                <button id="browseFolderBtn" class="btn btn-soft" type="button">📁 Choose Folder</button>
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <label class="checkbox-card">
+                <input id="settingAutoBackup" type="checkbox" />
+                <span>Enable Daily Auto-Backup</span>
+              </label>
+              <div class="form-group">
+                <label for="settingAutoBackupTime">Daily Backup Time</label>
+                <input id="settingAutoBackupTime" class="input-md" type="time" value="17:00" />
+              </div>
+            </div>
+
+            <div class="backup-status-box" id="backupStatusBox">
+              Last backup: Never
+            </div>
+
+            <div class="btn-row-wrap">
+              <button id="saveBackupSettingsBtn" class="btn btn-soft" type="button">Save Backup Schedule</button>
+              <button id="backupNowBtn" class="btn btn-primary" type="button">💾 Back Up Now</button>
+              <button id="downloadBackupBtn" class="btn btn-ghost" type="button">⬇️ Download Backup JSON</button>
+              <label class="btn btn-ghost file-upload-btn">
+                ⬆️ Restore Backup
+                <input id="restoreFileInput" type="file" accept=".json,application/json" hidden />
+              </label>
+            </div>
+          </div>
+
+          <!-- Export & Email Reports -->
+          <div class="card setup-card">
+            <h2>📧 Export &amp; Email All Balances</h2>
+            <p class="card-desc">
+              Export all customer rewards balances and transaction history as an Excel spreadsheet or PDF, or create a ready-to-send email draft with both attached.
+            </p>
+            <div class="form-group">
+              <label for="settingEmailTo">Recipient Email Address (optional)</label>
+              <input id="settingEmailTo" class="input-md" type="email" placeholder="e.g. owner@cookiespetshop.co.uk" />
+            </div>
+            <div class="btn-row-wrap">
+              <a id="downloadXlsxBtn" class="btn btn-teal" href="/api/export/xlsx">📊 Download Excel (.xlsx)</a>
+              <a id="downloadPdfBtn" class="btn btn-soft" href="/api/export/pdf">📄 Download PDF (.pdf)</a>
+              <button id="createEmailDraftBtn" class="btn btn-primary" type="button">✉️ Create Email Draft (Excel + PDF)</button>
+            </div>
+            <div id="emailDraftResult" class="backup-status-box hidden"></div>
+          </div>
+
+          <!-- Local Card Swiper -->
+          <div class="card setup-card">
+            <h2>💳 Local Card Swiper Setup</h2>
+            <p class="card-desc">
+              Standard USB magnetic/barcode card readers act like a local keyboard and work 100% offline. If your current card terminal only connects to the internet, see the note below or test a USB reader here.
+            </p>
+            <label class="checkbox-card">
+              <input id="settingSwiperEnabled" type="checkbox" checked />
+              <span>Enable instant card-swipe lookup on Find screen</span>
+            </label>
+            <div class="form-group" style="margin-top:12px;">
+              <label for="swiperTestInput">Swipe Test Box (click here and swipe a card)</label>
+              <input id="swiperTestInput" class="input-md" type="text" placeholder="Waiting for swipe or card ID..." />
+            </div>
+            <div id="swiperTestOutput" class="backup-status-box">
+              Cleaned Card ID will appear here (automatically strips magnetic stripe % / ; / ? characters).
+            </div>
+          </div>
+
+          <!-- Demo / Test Data Management -->
+          <div class="card setup-card setup-card-wide">
+            <h2>🧪 Demonstration / Test Customers</h2>
+            <p class="card-desc">
+              This app comes pre-populated with 50 sample customers and 6 months of demo history for testing. Real customers you add are kept completely separate and are never deleted when clearing test data.
+            </p>
+            <div class="test-data-bar">
+              <div class="test-counts">
+                <span>Test Customers: <strong id="setupTestCount">0</strong></span>
+                <span>•</span>
+                <span>Real Customers: <strong id="setupRealCount">0</strong></span>
+              </div>
+              <div class="btn-row-wrap">
+                <button id="setupDeleteTestBtn" class="btn btn-danger btn-lg" type="button">
+                  🗑️ DELETE TEST CUSTOMERS
+                </button>
+                <button id="setupReseedBtn" class="btn btn-ghost" type="button">
+                  ↻ Re-seed 50 Test Customers
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- MODAL: ADD / EDIT CUSTOMER -->
+    <div id="customerModal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="customerModalTitle">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="customerModalTitle">Add New Customer</h2>
+          <button id="closeCustomerModalBtn" class="btn btn-ghost btn-sm" type="button">✕</button>
+        </div>
+
+        <form id="customerForm">
+          <input type="hidden" id="custFormId" />
+          <p class="form-hint">
+            <strong>At least one</strong> of Name, Telephone Number, or Address must be filled in so you can find the customer later.
+          </p>
+
+          <div class="form-group">
+            <label for="custFormName">Customer Name</label>
+            <input id="custFormName" class="input-lg" type="text" placeholder="e.g. Sarah Jenkins" />
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="custFormPhone">Telephone Number</label>
+              <input id="custFormPhone" class="input-lg" type="tel" placeholder="e.g. 07700 900123" />
+            </div>
+            <div class="form-group">
+              <label for="custFormCard">Loyalty Card ID (optional)</label>
+              <input id="custFormCard" class="input-lg" type="text" placeholder="Swipe card or type ID" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="custFormAddress">Address</label>
+            <input id="custFormAddress" class="input-lg" type="text" placeholder="e.g. 14 Oak Lane, Brampton, LE12 4AB" />
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group" id="openingBalanceGroup">
+              <label for="custFormOpeningBalance">Opening / Transferred Balance (<span class="curr-sym">£</span>)</label>
+              <input id="custFormOpeningBalance" class="input-lg" type="number" step="0.01" min="0" placeholder="0.00" />
+              <span class="field-sub">Use this to transfer rewards from your old system.</span>
+            </div>
+            <div class="form-group">
+              <label for="custFormNotes">Pet / Account Notes (optional)</label>
+              <input id="custFormNotes" class="input-lg" type="text" placeholder="e.g. Golden Retriever 'Barnaby'" />
+            </div>
+          </div>
+
+          <!-- Override-Protected Individual Custom % -->
+          <div class="override-box">
+            <div class="override-head">
+              <div>
+                <strong>Individual Customer Reward %</strong>
+                <div class="field-sub" id="overrideStatusSub">Using store default (5%). Code required to customize.</div>
+              </div>
+              <button id="unlockOverrideBtn" class="btn btn-soft btn-sm" type="button">
+                🔒 Unlock Custom %
+              </button>
+            </div>
+
+            <div id="overrideCodePrompt" class="override-code-row hidden">
+              <input id="overrideCodeInput" class="input-md" type="password" inputmode="numeric" placeholder="Enter code (987654321)" />
+              <button id="verifyOverrideBtn" class="btn btn-primary btn-sm" type="button">Unlock</button>
+            </div>
+
+            <div id="customPercentRow" class="override-value-row hidden">
+              <label for="custFormCustomPercent">Custom Reward % (leave blank to use Store Default):</label>
+              <input id="custFormCustomPercent" class="input-md" type="number" step="0.1" min="0" max="100" placeholder="e.g. 7.5" />
+            </div>
+          </div>
+
+          <div id="customerFormError" class="form-error hidden"></div>
+
+          <div class="modal-footer">
+            <button id="cancelCustomerModalBtn" class="btn btn-ghost" type="button">Cancel</button>
+            <button id="saveCustomerBtn" class="btn btn-primary btn-lg" type="submit">Save Customer</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODAL: CONFIRM DELETE TEST CUSTOMERS -->
+    <div id="confirmDeleteTestModal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true">
+      <div class="modal-card modal-sm">
+        <div class="modal-header">
+          <h2>Delete All Test Customers?</h2>
+          <button class="btn btn-ghost btn-sm close-confirm-test" type="button">✕</button>
+        </div>
+        <p class="card-desc">
+          This will permanently remove all <strong id="confirmTestCount">50</strong> demonstration/test customers and their sample 6-month history.
+          <br/><br/>
+          <strong>Any real customers you added will NOT be touched.</strong>
+        </p>
+        <div class="modal-footer">
+          <button class="btn btn-ghost close-confirm-test" type="button">Cancel</button>
+          <button id="confirmDeleteTestBtn" class="btn btn-danger btn-lg" type="button">Yes, Delete Test Customers</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: 1-PAGE PRINTABLE RECEIPT -->
+    <div id="receiptModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card modal-receipt-wrap">
+        <div class="modal-header no-print">
+          <h2>1-Page Printable Receipt</h2>
+          <div class="btn-row-wrap">
+            <button id="printNowBtn" class="btn btn-primary" type="button">🖨️ Print Receipt (1 Page)</button>
+            <button id="closeReceiptModalBtn" class="btn btn-ghost btn-sm" type="button">✕</button>
+          </div>
+        </div>
+
+        <div id="receiptSheet" class="receipt-sheet">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

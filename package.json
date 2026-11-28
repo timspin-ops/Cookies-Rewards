@@ -1,0 +1,14 @@
+{
+  "name": "cookies-reward-center",
+  "version": "1.0.0",
+  "description": "Local offline rewards and loyalty counter app for Cookies Pet Shop.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/verify.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "private": true
+}

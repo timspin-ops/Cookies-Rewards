@@ -1,0 +1,13 @@
+# Local database & backup artifacts (keep customer data private & out of Git)
+data/
+backups/
+exports/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.eml
+
+# Dependencies & OS files
+node_modules/
+.DS_Store
+Thumbs.db
