@@ -141,13 +141,11 @@
     $('swiperStatusChip').textContent =
       state.settings.card_swiper_enabled === '1' ? '💳 Card Swiper Ready' : '💳 Card Swiper Paused';
 
-    renderRecentList(data.customers);
     const q = $('searchInput').value.trim();
     if (q) {
       await refreshCustomers(q);
     } else {
-      $('searchResultsBox').classList.add('hidden');
-      $('searchCountLabel').textContent = 'Type above to search all customers';
+      renderRightCustomerList(data.customers, '');
     }
   }
 
@@ -155,24 +153,28 @@
   async function refreshCustomers(query = '') {
     const q = String(query || '').trim();
     $('clearSearchBtn').classList.toggle('hidden', !q);
-    if (!q) {
-      $('searchResultsBox').classList.add('hidden');
-      $('searchCountLabel').textContent = 'Type above to search all customers';
-      const recentData = await api('/api/customers?limit=40');
-      renderRecentList(recentData.customers);
-      return;
-    }
-
-    const data = await api(`/api/customers?q=${encodeURIComponent(q)}&limit=100`);
+    const data = await api(`/api/customers?q=${encodeURIComponent(q)}&limit=200`);
     state.customers = data.customers;
-    renderSearchResults(data.customers, q);
+    renderRightCustomerList(data.customers, q);
   }
 
-  function renderRecentList(list) {
+  function renderRightCustomerList(list, query = '') {
     const container = $('recentCustomerList');
+    const q = String(query || '').trim();
+
     $('recentCountBadge').textContent = list.length;
+    $('customerListHeading').textContent = q ? `Matching Customers (${list.length})` : 'Recent Customers';
+    $('searchCountLabel').textContent = q
+      ? `Found ${list.length} matching customer${list.length === 1 ? '' : 's'} (shown on right)`
+      : `Showing ${list.length} customers on right`;
+
     if (!list.length) {
-      container.innerHTML = `<p class="muted" style="padding:12px 0;">No customers yet. Click <strong>+ Add New Customer</strong> to begin.</p>`;
+      container.innerHTML = q
+        ? `<div style="padding:20px 6px; text-align:center;">
+             <strong>No matching customer found</strong>
+             <p class="muted">Try another name, phone, or address — or click <strong>+ Add New Customer</strong>.</p>
+           </div>`
+        : `<p class="muted" style="padding:12px 0;">No customers yet. Click <strong>+ Add New Customer</strong> to begin.</p>`;
       return;
     }
 
@@ -183,59 +185,14 @@
         const customTag = c.has_custom_percent
           ? `<span class="badge badge-rate">${c.effective_reward_percent}%</span>`
           : '';
-        const sub = [c.phone, c.card_number].filter(Boolean).join(' • ') || c.address || 'No contact info';
+        const details = [c.phone, c.address, c.card_number].filter(Boolean).join(' • ') || 'No contact info';
         return `
           <button type="button" class="recent-item" data-open-customer="${c.id}">
             <div>
               <div class="recent-item-name">${displayName} ${testTag} ${customTag}</div>
-              <div class="recent-item-sub">${escapeHtml(sub)}</div>
+              <div class="recent-item-sub">${escapeHtml(details)}</div>
             </div>
             <div class="recent-item-bal">${formatMoney(c.rewards_balance_pence)}</div>
-          </button>
-        `;
-      })
-      .join('');
-  }
-
-  function renderSearchResults(list, query) {
-    const box = $('searchResultsBox');
-    const grid = $('customerGrid');
-    box.classList.remove('hidden');
-
-    $('searchCountLabel').textContent = `Found ${list.length} matching customer${list.length === 1 ? '' : 's'}`;
-    $('resultsHeading').textContent = `Search Results for "${query}" (${list.length})`;
-
-    if (!list.length) {
-      grid.innerHTML = `
-        <div class="card" style="grid-column:1/-1; text-align:center; padding:24px;">
-          <h3>No matching customer found</h3>
-          <p class="muted">Try another name, phone, or address — or click <strong>+ Add New Customer</strong> below.</p>
-        </div>
-      `;
-      return;
-    }
-
-    grid.innerHTML = list
-      .map((c) => {
-        const displayName = escapeHtml(c.name || c.phone || c.address || `Customer #${c.id}`);
-        const testTag = c.is_test ? `<span class="badge badge-test">TEST</span>` : '';
-        const customTag = c.has_custom_percent
-          ? `<span class="badge badge-rate">${c.effective_reward_percent}% Custom</span>`
-          : '';
-        return `
-          <button type="button" class="customer-card" data-open-customer="${c.id}">
-            <div>
-              <div class="cust-card-name">${displayName} ${testTag} ${customTag}</div>
-              <div class="cust-card-meta">
-                <span>📞 ${escapeHtml(c.phone || 'No phone')}</span>
-                <span>🏠 ${escapeHtml(c.address || 'No address')}</span>
-                ${c.card_number ? `<span>💳 ${escapeHtml(c.card_number)}</span>` : ''}
-              </div>
-            </div>
-            <div class="cust-card-balance">
-              <span class="bal-lbl">Rewards</span>
-              <span class="bal-val">${formatMoney(c.rewards_balance_pence)}</span>
-            </div>
           </button>
         `;
       })

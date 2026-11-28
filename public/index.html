@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Cookies Reward Center</title>
-  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/styles.css?v=2" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -95,16 +95,8 @@
                 <button id="clearSearchBtn" class="btn btn-ghost hidden" type="button">Clear</button>
               </div>
               <div class="search-meta">
-                <span id="searchCountLabel">Type above to search all customers</span>
+                <span id="searchCountLabel">Showing recent customers on right</span>
                 <span class="swiper-hint" id="swiperStatusChip">💳 Card Swiper Ready</span>
-              </div>
-
-              <!-- Search Results appear right here when searching -->
-              <div id="searchResultsBox" class="search-results-inline hidden">
-                <div class="results-inline-head">
-                  <strong id="resultsHeading">Search Results</strong>
-                </div>
-                <div id="customerGrid" class="customer-grid"></div>
               </div>
             </div>
 
@@ -126,13 +118,13 @@
             </div>
           </div>
 
-          <!-- RIGHT COLUMN: RECENT CUSTOMERS LIST -->
+          <!-- RIGHT COLUMN: CUSTOMERS LIST (RECENT & SEARCH RESULTS) -->
           <aside class="home-right">
             <div class="card recent-panel">
               <div class="recent-panel-head">
                 <div>
-                  <span class="eyebrow">Quick Access</span>
-                  <h2>Recent Customers</h2>
+                  <span class="eyebrow">Click Any Customer to Open</span>
+                  <h2 id="customerListHeading">Recent Customers</h2>
                 </div>
                 <span id="recentCountBadge" class="rate-pill">0</span>
               </div>
@@ -655,6 +647,6 @@
     </div>
   </div>
 
-  <script src="/app.js"></script>
+  <script src="/app.js?v=2"></script>
 </body>
 </html>

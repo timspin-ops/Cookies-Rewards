@@ -117,7 +117,7 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
           const settings = getSettings(db);
           const counts = getCounts(db);
           const todayStats = getAnalysis(db, 'day').summary;
-          const recentCustomers = findCustomers(db, '', 40);
+          const recentCustomers = findCustomers(db, '', 200);
           return sendJson(res, 200, {
             settings,
             counts,

@@ -188,7 +188,7 @@ body {
 /* Home Split Layout */
 .home-split {
   display: grid;
-  grid-template-columns: 1.35fr 0.9fr;
+  grid-template-columns: minmax(310px, 1.05fr) minmax(320px, 1fr);
   gap: 22px;
   align-items: start;
 }
@@ -246,7 +246,8 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 540px;
+  min-height: 420px;
+  max-height: calc(100vh - 260px);
   overflow-y: auto;
   padding-right: 4px;
 }
@@ -1308,7 +1309,6 @@ tr:last-child td {
 }
 
 @media (max-width: 920px) {
-  .home-split,
   .action-cards-grid,
   .setup-grid,
   .analysis-tables-grid {
@@ -1319,6 +1319,12 @@ tr:last-child td {
   }
   .customer-details-grid,
   .form-row-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  .home-split {
     grid-template-columns: 1fr;
   }
 }
