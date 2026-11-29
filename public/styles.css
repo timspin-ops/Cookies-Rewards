@@ -989,6 +989,7 @@ tr:last-child td {
 .tx-purchase { background: #FEF3C7; color: #92400E; }
 .tx-redeem { background: #CCFBF1; color: #115E59; }
 .tx-opening { background: #E0E7FF; color: #3730A3; }
+body.hide-extra-fields .extra-field { display: none !important; }
 .tx-deleted {
   background: #FEE2E2;
   color: #991B1B;

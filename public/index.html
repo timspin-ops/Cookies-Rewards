@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Cookies Reward Center</title>
   <link rel="icon" type="image/png" href="/assets/cookies-logo-dog.png" />
-  <link rel="stylesheet" href="/styles.css?v=12" />
+  <link rel="stylesheet" href="/styles.css?v=13" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -80,7 +80,7 @@
                   id="searchInput"
                   class="input-xl"
                   type="search"
-                  placeholder="Type name, phone, address, or swipe card..."
+                  placeholder="Type name, phone, or swipe card..."
                   autocomplete="off"
                   autofocus
                 />
@@ -148,10 +148,10 @@
               </div>
               <div class="customer-details-grid">
                 <div><span class="detail-label">📞 Phone:</span> <span id="custPhoneText">—</span></div>
-                <div><span class="detail-label">🏠 Address:</span> <span id="custAddressText">—</span></div>
+                <div class="extra-field"><span class="detail-label">🏠 Address:</span> <span id="custAddressText">—</span></div>
                 <div><span class="detail-label">💳 Card ID:</span> <span id="custCardText">—</span></div>
-                <div><span class="detail-label">📅 Customer Since:</span> <span id="custSinceText">—</span></div>
-                <div><span class="detail-label">📝 Notes:</span> <span id="custNotesText">—</span></div>
+                <div class="extra-field"><span class="detail-label">📅 Customer Since:</span> <span id="custSinceText">—</span></div>
+                <div class="extra-field"><span class="detail-label">📝 Notes:</span> <span id="custNotesText">—</span></div>
               </div>
             </div>
 
@@ -502,6 +502,19 @@
                 </div>
               </div>
 
+              <div class="percent-scope-box" style="margin-top: 14px;">
+                <strong>Customer Fields:</strong>
+                <div class="scope-radio-list">
+                  <label class="scope-radio-item" for="settingShowExtraFields">
+                    <input id="settingShowExtraFields" type="checkbox" />
+                    <span>
+                      <strong>Show extra customer fields</strong>
+                      <small class="muted"> — Address, Customer Since and Notes. When unticked, only First Name, Last Name, Phone and Card ID are shown.</small>
+                    </span>
+                  </label>
+                </div>
+              </div>
+
               <button class="btn btn-primary btn-lg" type="submit">Save Store Settings</button>
             </form>
           </details>
@@ -842,12 +855,18 @@
         <form id="customerForm">
           <input type="hidden" id="custFormId" />
           <p class="form-hint">
-            <strong>At least one</strong> of Name, Telephone Number, or Address must be filled in so you can find the customer later.
+            Required: <strong>Card ID</strong>, plus a <strong>Telephone Number</strong> or both <strong>First and Last Name</strong>.
           </p>
 
-          <div class="form-group">
-            <label for="custFormName">Customer Name</label>
-            <input id="custFormName" class="input-lg" type="text" placeholder="e.g. Sarah Jenkins" />
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="custFormFirst">First Name</label>
+              <input id="custFormFirst" class="input-lg" type="text" placeholder="e.g. Sarah" />
+            </div>
+            <div class="form-group">
+              <label for="custFormLast">Last Name</label>
+              <input id="custFormLast" class="input-lg" type="text" placeholder="e.g. Jenkins" />
+            </div>
           </div>
 
           <div class="form-row-2">
@@ -856,17 +875,17 @@
               <input id="custFormPhone" class="input-lg" type="tel" placeholder="e.g. 07700 900123" />
             </div>
             <div class="form-group">
-              <label for="custFormCard">Loyalty Card ID (optional)</label>
+              <label for="custFormCard">Card ID (swipe or type)</label>
               <input id="custFormCard" class="input-lg" type="text" placeholder="Swipe card or type ID" />
             </div>
           </div>
 
-          <div class="form-group">
+          <div class="form-group extra-field">
             <label for="custFormAddress">Address</label>
             <input id="custFormAddress" class="input-lg" type="text" placeholder="e.g. 14 Oak Lane, Brampton, LE12 4AB" />
           </div>
 
-          <div class="form-row-2">
+          <div class="form-row-2 extra-field">
             <div class="form-group">
               <label for="custFormSince">Customer Since</label>
               <input id="custFormSince" class="input-lg" type="date" />
@@ -997,6 +1016,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=12"></script>
+  <script src="/app.js?v=15"></script>
 </body>
 </html>

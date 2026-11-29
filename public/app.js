@@ -119,6 +119,7 @@
   }
 
   function syncCurrencySymbols() {
+    document.body.classList.toggle('hide-extra-fields', state.settings.show_extra_fields !== '1');
     const sym = state.settings.currency_symbol || '£';
     document.querySelectorAll('.curr-sym').forEach((el) => {
       el.textContent = sym;
@@ -268,8 +269,9 @@
               <div class="cust-card-name">${displayName} ${testTag} ${customTag}</div>
               <div class="cust-card-meta">
                 <span>📞 ${escapeHtml(c.phone || 'No phone')}</span>
-                <span>🏠 ${escapeHtml(c.address || 'No address')}</span>
-                <span>📅 Since ${escapeHtml(formatDateOnly(c.created_at))}${c.card_number ? ` • 💳 ${escapeHtml(c.card_number)}` : ''}</span>
+                <span class="extra-field">🏠 ${escapeHtml(c.address || 'No address')}</span>
+                <span>💳 ${escapeHtml(c.card_number || 'No card ID')}</span>
+                <span class="extra-field">📅 Since ${escapeHtml(formatDateOnly(c.created_at))}</span>
               </div>
             </div>
             <div class="cust-card-balance">
@@ -523,7 +525,9 @@
     if (customer) {
       $('customerModalTitle').textContent = `Edit Customer: ${customer.name || customer.phone || '#' + customer.id}`;
       $('custFormId').value = customer.id;
-      $('custFormName').value = customer.name || '';
+      const nameParts = String(customer.name || '').trim().split(/\s+/);
+      $('custFormFirst').value = nameParts[0] || '';
+      $('custFormLast').value = nameParts.slice(1).join(' ');
       $('custFormPhone').value = customer.phone || '';
       $('custFormAddress').value = customer.address || '';
       $('custFormCard').value = customer.card_number || '';
@@ -545,7 +549,8 @@
     } else {
       $('customerModalTitle').textContent = 'Add New Customer';
       $('custFormId').value = '';
-      $('custFormName').value = '';
+      $('custFormFirst').value = '';
+      $('custFormLast').value = '';
       $('custFormPhone').value = '';
       $('custFormAddress').value = '';
       $('custFormCard').value = '';
@@ -560,7 +565,7 @@
     }
 
     $('customerModal').classList.remove('hidden');
-    setTimeout(() => $('custFormName').focus(), 40);
+    setTimeout(() => $('custFormFirst').focus(), 40);
   }
 
   function closeCustomerModal() {
@@ -593,7 +598,7 @@
     const id = $('custFormId').value.trim();
 
     const payload = {
-      name: $('custFormName').value,
+      name: `${$('custFormFirst').value.trim()} ${$('custFormLast').value.trim()}`.trim(),
       phone: $('custFormPhone').value,
       address: $('custFormAddress').value,
       card_number: $('custFormCard').value,
@@ -603,6 +608,14 @@
 
     if (!id) {
       payload.opening_balance = $('custFormOpeningBalance').value || 0;
+    }
+
+    const hasFullName = $('custFormFirst').value.trim() && $('custFormLast').value.trim();
+    if (!payload.card_number.trim() || (!payload.phone.trim() && !hasFullName)) {
+      $('customerFormError').textContent =
+        'Please enter the Card ID, plus either a Telephone Number or both First and Last Name.';
+      $('customerFormError').classList.remove('hidden');
+      return;
     }
 
     if (state.overrideUnlocked) {
@@ -709,7 +722,6 @@
       <div class="receipt-grid">
         <div><strong>Customer:</strong> ${escapeHtml(customer.name || '—')}</div>
         <div><strong>Phone:</strong> ${escapeHtml(customer.phone || '—')}</div>
-        <div><strong>Address:</strong> ${escapeHtml(customer.address || '—')}</div>
         <div><strong>Card ID:</strong> ${escapeHtml(customer.card_number || '—')}</div>
         <div><strong>Customer Since:</strong> ${escapeHtml(formatDateOnly(customer.created_at))}</div>
       </div>
@@ -1125,6 +1137,7 @@
     $('settingEmailTo').value = state.settings.default_email_to || '';
     $('backupEmailToInput').value = state.settings.default_email_to || '';
     $('settingSwiperEnabled').checked = state.settings.card_swiper_enabled === '1';
+    $('settingShowExtraFields').checked = state.settings.show_extra_fields === '1';
     $('settingDeleteTxRequiresAdmin').checked = state.settings.delete_tx_requires_admin !== '0';
 
     updateBackupStatusText();
@@ -1301,6 +1314,7 @@
           currency_symbol: $('settingCurrency').value,
           shop_name: $('settingShopName').value,
           delete_tx_requires_admin: $('settingDeleteTxRequiresAdmin').checked ? '1' : '0',
+          show_extra_fields: $('settingShowExtraFields').checked ? '1' : '0',
         }),
       });
       state.settings = data.settings;
@@ -1808,7 +1822,7 @@
         body: JSON.stringify(needsPassword ? { admin_password: adminPassword } : {}),
       });
       state.currentCustomerData = data;
-      renderCustomerDetail();
+      renderCustomerDetail(data);
       $('txResultBanner').classList.add('hidden');
       $('justRedeemedCard').classList.add('hidden');
       closeDeleteTxModal();
