@@ -3,7 +3,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {
-  OVERRIDE_CODE,
   AppError,
   initDatabase,
   getSettings,
@@ -176,7 +175,10 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
 
         if (method === 'POST' && pathname === '/api/customers') {
           const body = await readJsonBody(req);
-          const result = createCustomer(db, body);
+          const result = createCustomer(db, {
+            ...body,
+            _adminAuthorized: isAdminAuthorized(req, urlObj),
+          });
           return sendJson(res, 201, result);
         }
 
@@ -188,7 +190,14 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
           }
           if (method === 'PUT') {
             const body = await readJsonBody(req);
-            return sendJson(res, 200, updateCustomer(db, id, body));
+            return sendJson(
+              res,
+              200,
+              updateCustomer(db, id, {
+                ...body,
+                _adminAuthorized: isAdminAuthorized(req, urlObj),
+              })
+            );
           }
           if (method === 'DELETE') {
             return sendJson(res, 200, deleteCustomer(db, id));
@@ -233,9 +242,10 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
 
         if (method === 'POST' && pathname === '/api/verify-override-code') {
           const body = await readJsonBody(req);
-          const valid = String(body.code || '').trim() === OVERRIDE_CODE;
+          const pw = String(body.password ?? body.code ?? '');
+          const valid = verifyAdminPassword(db, pw);
           if (!valid) {
-            return sendJson(res, 403, { valid: false, error: 'Incorrect override code.' });
+            return sendJson(res, 403, { valid: false, error: 'Incorrect Admin password.' });
           }
           return sendJson(res, 200, { valid: true });
         }

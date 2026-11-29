@@ -26,7 +26,7 @@ A 100% local, offline-first loyalty and rewards application built for **Cookies 
 - **REDEEM Rewards**: View customer balance, deduct any amount (or full balance), and get a bold **"TAKE THIS DISCOUNT TO THE TILL"** summary.
 - **1-Page Printable Receipt**: Print a clean single-page receipt showing previous balance, added/used rewards, current balance, and date/time stamp.
 - **ADD New Customer & Balance Transfer**: Requires at least one of Name, Phone, or Address, plus an optional **Opening / Transfer Balance** to migrate from the old system.
-- **Custom Customer % Override**: Protected by override code **`987654321`** during customer setup or editing.
+- **Custom Customer % Override**: Protected by the Admin password (default **`Admin123`**, changeable in Setup) during customer setup or editing.
 - **Analysis Page**: Interactive Day / Week / Month charts, totals, and top customer tables.
 - **Setup (`⚙️`) Page**:
   - Configure default store reward `%`, currency symbol, and shop name.

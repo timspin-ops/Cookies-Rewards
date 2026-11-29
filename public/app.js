@@ -507,15 +507,16 @@
     }
   }
 
-  // --- Add / Edit Customer Modal & 987654321 Override ---
+  // --- Add / Edit Customer Modal & Admin Override ---
   function openCustomerModal(customer = null) {
-    state.overrideUnlocked = false;
+    const adminSessionActive = Boolean(state.adminUnlocked && state.adminToken);
+    state.overrideUnlocked = adminSessionActive;
     state.unlockedCode = '';
     $('customerFormError').classList.add('hidden');
     $('overrideCodeInput').value = '';
     $('overrideCodePrompt').classList.add('hidden');
-    $('customPercentRow').classList.add('hidden');
-    $('unlockOverrideBtn').classList.remove('hidden');
+    $('customPercentRow').classList.toggle('hidden', !adminSessionActive);
+    $('unlockOverrideBtn').classList.toggle('hidden', adminSessionActive);
 
     const defaultPct = state.settings.default_reward_percent || 5;
 
@@ -532,10 +533,14 @@
 
       if (customer.custom_reward_percent !== null && customer.custom_reward_percent !== undefined) {
         $('custFormCustomPercent').value = customer.custom_reward_percent;
-        $('overrideStatusSub').textContent = `Currently set to custom ${customer.custom_reward_percent}%. Enter code to change or reset.`;
+        $('overrideStatusSub').textContent = adminSessionActive
+          ? `Admin unlocked — currently custom ${customer.custom_reward_percent}% (leave blank for Store Default).`
+          : `Currently set to custom ${customer.custom_reward_percent}%. Enter Admin password to change or reset.`;
       } else {
         $('custFormCustomPercent').value = '';
-        $('overrideStatusSub').textContent = `Using store default (${defaultPct}%). Enter code to set custom %.`;
+        $('overrideStatusSub').textContent = adminSessionActive
+          ? `Admin unlocked — using store default (${defaultPct}%). Enter a custom % below if needed.`
+          : `Using store default (${defaultPct}%). Enter Admin password to set custom %.`;
       }
     } else {
       $('customerModalTitle').textContent = 'Add New Customer';
@@ -549,7 +554,9 @@
       $('custFormOpeningBalance').value = '';
       $('custFormCustomPercent').value = '';
       $('openingBalanceGroup').classList.remove('hidden');
-      $('overrideStatusSub').textContent = `Using store default (${defaultPct}%). Code required to customize.`;
+      $('overrideStatusSub').textContent = adminSessionActive
+        ? `Admin unlocked — enter a custom % below or leave blank for Store Default (${defaultPct}%).`
+        : `Using store default (${defaultPct}%). Admin password required to customize.`;
     }
 
     $('customerModal').classList.remove('hidden');
@@ -561,14 +568,14 @@
   }
 
   async function verifyOverrideCode() {
-    const code = $('overrideCodeInput').value.trim();
+    const password = $('overrideCodeInput').value;
     try {
       await api('/api/verify-override-code', {
         method: 'POST',
-        body: JSON.stringify({ code }),
+        body: JSON.stringify({ password, code: password }),
       });
       state.overrideUnlocked = true;
-      state.unlockedCode = code;
+      state.unlockedCode = password;
       $('overrideCodePrompt').classList.add('hidden');
       $('unlockOverrideBtn').classList.add('hidden');
       $('customPercentRow').classList.remove('hidden');
@@ -601,7 +608,9 @@
     if (state.overrideUnlocked) {
       const rawPct = $('custFormCustomPercent').value.trim();
       payload.custom_reward_percent = rawPct === '' ? null : Number(rawPct);
-      payload.override_code = state.unlockedCode;
+      if (state.unlockedCode) {
+        payload.admin_password = state.unlockedCode;
+      }
     }
 
     try {
@@ -1607,6 +1616,12 @@
       $('overrideCodeInput').focus();
     });
     $('verifyOverrideBtn').addEventListener('click', verifyOverrideCode);
+    $('overrideCodeInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        verifyOverrideCode();
+      }
+    });
 
     // Unified Analysis date range controls
     $('applyDateRangeBtn').addEventListener('click', () => {

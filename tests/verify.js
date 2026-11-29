@@ -112,24 +112,24 @@ async function runTests() {
     assert.equal(realCust.data.transactions[0].type, 'OPENING_BALANCE');
     const realId = realCust.data.customer.id;
 
-    // 4. Override code 987654321 enforcement for custom customer %
+    // 4. Admin password enforcement for custom customer % (legacy 987654321 rejected)
     const badCode = await req('PUT', `/api/customers/${realId}`, {
       custom_reward_percent: 10,
-      override_code: '000000000',
+      admin_password: '987654321',
     });
     assert.equal(badCode.status, 403);
 
-    const verifyBad = await req('POST', '/api/verify-override-code', { code: '1234' });
+    const verifyBad = await req('POST', '/api/verify-override-code', { password: '987654321' });
     assert.equal(verifyBad.status, 403);
 
-    const verifyOk = await req('POST', '/api/verify-override-code', { code: '987654321' });
+    const verifyOk = await req('POST', '/api/verify-override-code', { password: 'Admin123' });
     assert.equal(verifyOk.status, 200);
     assert.equal(verifyOk.data.valid, true);
 
     const goodCode = await req('PUT', `/api/customers/${realId}`, {
       name: 'Martha RealCustomer',
       custom_reward_percent: 10,
-      override_code: '987654321',
+      admin_password: 'Admin123',
     });
     assert.equal(goodCode.status, 200);
     assert.equal(goodCode.data.customer.effective_reward_percent, 10);
@@ -366,6 +366,19 @@ async function runTests() {
     assert.equal(oldLoginFail.status, 401);
     const newLoginOk = await req('POST', '/api/admin/login', { password: 'CookieBoss2026' });
     assert.equal(newLoginOk.status, 200);
+    const oldOverrideFail = await req('POST', '/api/verify-override-code', { password: 'Admin123' });
+    assert.equal(oldOverrideFail.status, 403);
+    const newOverrideOk = await req('POST', '/api/verify-override-code', { password: 'CookieBoss2026' });
+    assert.equal(newOverrideOk.status, 200);
+    const tokenOverrideOk = await req(
+      'PUT',
+      `/api/customers/${realId}`,
+      { custom_reward_percent: 12 },
+      newLoginOk.data.token
+    );
+    assert.equal(tokenOverrideOk.status, 200);
+    assert.equal(tokenOverrideOk.data.customer.effective_reward_percent, 12);
+    await req('PUT', `/api/customers/${realId}`, { custom_reward_percent: 10 }, newLoginOk.data.token);
 
     // 14. DELETE TEST CUSTOMERS removes 7,000 test customers while keeping real customers intact
     const delTest = await req('POST', '/api/test-data/delete');

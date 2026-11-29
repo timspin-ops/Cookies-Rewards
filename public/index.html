@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Cookies Reward Center</title>
   <link rel="icon" type="image/png" href="/assets/cookies-logo-dog.png" />
-  <link rel="stylesheet" href="/styles.css?v=11" />
+  <link rel="stylesheet" href="/styles.css?v=12" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -448,7 +448,7 @@
 
             <form id="settingsForm" class="accordion-body">
               <p class="card-desc">
-                Sets the default reward % given on purchases (individual customer % can still be customized using code <code>987654321</code>).
+                Sets the default reward % given on purchases (individual customer % can still be customized using the Admin password).
               </p>
               <div class="form-row-3">
                 <div class="form-group">
@@ -888,7 +888,7 @@
             <div class="override-head">
               <div>
                 <strong>Individual Customer Reward %</strong>
-                <div class="field-sub" id="overrideStatusSub">Using store default (5%). Code required to customize.</div>
+                <div class="field-sub" id="overrideStatusSub">Using store default (5%). Admin password required to customize.</div>
               </div>
               <button id="unlockOverrideBtn" class="btn btn-soft btn-sm" type="button">
                 🔒 Unlock Custom %
@@ -896,7 +896,7 @@
             </div>
 
             <div id="overrideCodePrompt" class="override-code-row hidden">
-              <input id="overrideCodeInput" class="input-md" type="password" inputmode="numeric" placeholder="Enter code (987654321)" />
+              <input id="overrideCodeInput" class="input-md" type="password" placeholder="Enter Admin password" autocomplete="off" />
               <button id="verifyOverrideBtn" class="btn btn-primary btn-sm" type="button">Unlock</button>
             </div>
 
@@ -997,6 +997,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=11"></script>
+  <script src="/app.js?v=12"></script>
 </body>
 </html>
