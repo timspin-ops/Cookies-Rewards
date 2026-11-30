@@ -19,21 +19,20 @@ A 100% local, offline-first loyalty and rewards application built for **Cookies 
 1. Double-click **`Start Cookies Reward Center.bat`**. After updating application files, use **`Restart Cookies Server.bat`** to reload the server.
 2. Open your browser to **`http://127.0.0.1:3456`**.
 
-### Linux Mint Demo (Separate Local Copy)
+### Linux Mint USB Installer (Separate Local Copy)
 
-The GitHub Pages link displays the project README; it cannot run the Node server or SQLite database. To run the full app on Linux Mint, use a separate clone so its database stays on your laptop and separate from any Windows installation:
+The GitHub Pages link displays the project README; it cannot run the Node server or SQLite database. Prepare a self-contained Linux Mint installer on Windows instead:
 
-1. Install Git and Node.js 22 or newer.
-2. Open Terminal and run:
+1. On Windows, double-click **`Prepare Linux USB Installer.bat`**. It downloads the official Linux Node.js runtime and checks its SHA-256 checksum, then creates **`Cookies Linux USB Installer.zip`**. This preparation step needs internet access on Windows.
+2. Copy the ZIP to your USB drive.
+3. On the 64-bit Intel/AMD Linux Mint laptop, extract the ZIP, open the extracted folder in Terminal, and run:
 
    ```bash
-   git clone https://github.com/timspin-ops/Cookies-Rewards.git cookies-rewards-linux
-   cd cookies-rewards-linux
-   bash "Start Cookies Reward Center Linux.sh"
+   bash "Install Cookies Reward Center Linux.sh"
    ```
-3. The script starts the local app and opens it in your browser at **`http://127.0.0.1:3456`**. Keep the Terminal open while using the app; press **Ctrl+C** there to stop it.
+4. Open **Cookies Reward Center** from the desktop icon or Applications menu. Keep the terminal open while using the app; press **Ctrl+C** to stop the server.
 
-The Linux clone creates and uses its own `data/cookies_rewards.sqlite`; it does not share or overwrite the Windows shop database. Admin backup-folder selection uses the Linux folder picker when `zenity` is installed; you can also type a backup path directly.
+The Linux installer includes Node.js, so the laptop needs no Git, GitHub sign-in, Node installation, or internet. Its database is stored separately at `~/.local/opt/cookies-reward-center/data/cookies_rewards.sqlite`; the bundle does not copy the Windows database. The Linux backup-folder picker uses `zenity` when installed; you can also type a backup path directly.
 
 ## Key Features
 

@@ -10,5 +10,7 @@ exports/
 # Dependencies, bundled portable runtime & OS files
 node_modules/
 runtime/
+Cookies Linux USB Installer/
+Cookies Linux USB Installer.zip
 .DS_Store
 Thumbs.db
