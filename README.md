@@ -7,7 +7,7 @@ A 100% local, offline-first loyalty and rewards application built for **Cookies 
 ### Delivering on a USB Flash Drive (Recommended for Shopkeepers)
 
 1. **Before copying to your USB flash drive** (on your PC):
-   - Double-click **`Bundle Node For Flash Drive.bat`** so `runtime\node.exe` is included (this means the shopkeeper's laptop needs **no software installs** and **no internet**).
+   - For the Windows shop laptop, double-click **`Bundle Node For Flash Drive.bat`** so `runtime\node.exe` is included. This is the Windows runtime only.
 2. **Copy the `Cookies` folder** onto your USB flash drive.
 3. **On the shopkeeper's Windows laptop**:
    - Open the folder on the flash drive and double-click **`Install on Shop Laptop.bat`**.
@@ -23,7 +23,7 @@ A 100% local, offline-first loyalty and rewards application built for **Cookies 
 
 The GitHub Pages link displays the project README; it cannot run the Node server or SQLite database. Prepare a self-contained Linux Mint installer on Windows instead:
 
-1. On Windows, double-click **`Prepare Linux USB Installer.bat`**. It downloads the official Linux Node.js runtime and checks its SHA-256 checksum, then creates **`Cookies Linux USB Installer.zip`**. This preparation step needs internet access on Windows.
+1. On Windows, double-click **`Prepare Linux USB Installer.bat`**. It downloads the official Linux Node.js runtime and checks its SHA-256 checksum, then creates **`Cookies Linux USB Installer.zip`**. This preparation step needs internet access on Windows. Do not use the Windows-only `Bundle Node For Flash Drive.bat` for the Linux laptop.
 2. Copy the ZIP to your USB drive.
 3. On the 64-bit Intel/AMD Linux Mint laptop, extract the ZIP, open the extracted folder in Terminal, and run:
 
