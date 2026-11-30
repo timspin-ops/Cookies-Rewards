@@ -1,6 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+finish_install() {
+  local status=$?
+  if [[ $status -ne 0 ]]; then
+    echo
+    echo "Installation stopped with an error (exit code $status)."
+  fi
+  if [[ -t 0 ]]; then
+    echo
+    read -r -p "Press Enter to close this window..." _ || true
+  fi
+  return "$status"
+}
+trap finish_install EXIT
+
 SOURCE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 VERSION="v22.23.5"
 ARCHIVE="node-${VERSION}-linux-x64.tar.xz"
@@ -27,6 +41,7 @@ fi
 
 mkdir -p "$INSTALL_DIR/lib" "$INSTALL_DIR/public" "$INSTALL_DIR/runtime" "$INSTALL_DIR/data"
 cp "$SOURCE_DIR/server.js" "$SOURCE_DIR/package.json" "$INSTALL_DIR/"
+cp "$SOURCE_DIR/Start Cookies Reward Center Linux.sh" "$INSTALL_DIR/"
 cp -a "$SOURCE_DIR/lib/." "$INSTALL_DIR/lib/"
 cp -a "$SOURCE_DIR/public/." "$INSTALL_DIR/public/"
 tar -xJf "$ARCHIVE_PATH" -C "$INSTALL_DIR/runtime"

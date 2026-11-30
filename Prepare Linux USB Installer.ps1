@@ -32,18 +32,39 @@ foreach ($file in @(
     Copy-Item -LiteralPath (Join-Path $projectDir $file) -Destination $bundleDir -Force
 }
 
+foreach ($scriptName in @(
+    'Start Cookies Reward Center Linux.sh',
+    'Install Cookies Reward Center Linux.sh'
+)) {
+    $scriptPath = Join-Path $bundleDir $scriptName
+    $scriptText = [System.IO.File]::ReadAllText($scriptPath)
+    $scriptText = $scriptText -replace "`r`n?", "`n"
+    $utf8WithoutBom = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($scriptPath, $scriptText, $utf8WithoutBom)
+}
+
+$simpleInstallerPath = Join-Path $bundleDir 'install'
+$simpleInstallerText = @'
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+exec bash "$SCRIPT_DIR/Install Cookies Reward Center Linux.sh"
+'@
+$simpleInstallerText = $simpleInstallerText -replace "`r`n?", "`n"
+[System.IO.File]::WriteAllText($simpleInstallerPath, $simpleInstallerText, $utf8WithoutBom)
+
 $readme = @'
 COOKIES REWARD CENTER — LINUX MINT USB INSTALLER
 
 1. Copy this whole folder from the USB drive to your Linux Mint laptop.
-2. Open this folder in the file manager, right-click an empty area, and choose "Open in Terminal".
-3. Run:
-
-   bash "Install Cookies Reward Center Linux.sh"
-
-4. Launch Cookies Reward Center from the desktop icon or Applications menu.
+2. In the file manager, right-click "Install Cookies Reward Center Linux.sh" and choose Properties > Permissions > Allow executing file as a program.
+3. Double-click the installer and choose "Run in Terminal".
+4. Wait for the success message, then press Enter to close the terminal.
+5. Launch Cookies Reward Center from the desktop icon or Applications menu.
    Keep the terminal open while using the app; press Ctrl+C to stop the server.
 
+If using a terminal opened in this folder, run `bash install`.
 This bundle includes Node.js and does not require Git, a GitHub login, or internet on the laptop.
 It is for 64-bit Intel/AMD Linux Mint. The app keeps its own local database, separate from Windows.
 '@
@@ -65,7 +86,35 @@ Copy-Item -LiteralPath $archivePath -Destination $bundleRuntimeDir -Force
 
 $zipPath = Join-Path $projectDir 'Cookies Linux USB Installer.zip'
 if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
-Compress-Archive -Path $bundleDir -DestinationPath $zipPath -Force
+
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [System.IO.Compression.ZipFile]::Open(
+    $zipPath,
+    [System.IO.Compression.ZipArchiveMode]::Create
+)
+try {
+    Get-ChildItem -LiteralPath $bundleDir -File -Recurse | ForEach-Object {
+        $relativePath = $_.FullName.Substring($projectDir.Length + 1).Replace('\', '/')
+        $entry = $zip.CreateEntry(
+            $relativePath,
+            [System.IO.Compression.CompressionLevel]::Optimal
+        )
+        $sourceStream = [System.IO.File]::OpenRead($_.FullName)
+        try {
+            $destinationStream = $entry.Open()
+            try {
+                $sourceStream.CopyTo($destinationStream)
+            } finally {
+                $destinationStream.Dispose()
+            }
+        } finally {
+            $sourceStream.Dispose()
+        }
+    }
+} finally {
+    $zip.Dispose()
+}
 
 Write-Host ''
 Write-Host "Linux USB bundle is ready:"
