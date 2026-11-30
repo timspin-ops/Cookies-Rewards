@@ -18,6 +18,8 @@ const {
   deleteCustomer,
   addPurchase,
   redeemRewards,
+  adjustBalance,
+  transferCustomerCard,
   getTransactionReceipt,
   deleteTransaction,
   deleteTestCustomers,
@@ -200,8 +202,16 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
             );
           }
           if (method === 'DELETE') {
+            if (!requireAdmin(req, urlObj, res)) return;
             return sendJson(res, 200, deleteCustomer(db, id));
           }
+        }
+
+        const removeCardMatch = pathname.match(/^\/api\/customers\/(\d+)\/card$/);
+        if (removeCardMatch && method === 'DELETE') {
+          if (!requireAdmin(req, urlObj, res)) return;
+          const result = updateCustomer(db, Number(removeCardMatch[1]), { card_number: '' });
+          return sendJson(res, 200, result);
         }
 
         const purchaseMatch = pathname.match(/^\/api\/customers\/(\d+)\/purchase$/);
@@ -216,6 +226,20 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
           const id = Number(redeemMatch[1]);
           const body = await readJsonBody(req);
           return sendJson(res, 201, redeemRewards(db, id, body));
+        }
+
+        const adjustMatch = pathname.match(/^\/api\/customers\/(\d+)\/adjust-balance$/);
+        if (adjustMatch && method === 'POST') {
+          const id = Number(adjustMatch[1]);
+          const body = await readJsonBody(req);
+          return sendJson(res, 201, adjustBalance(db, id, body));
+        }
+
+        const transferMatch = pathname.match(/^\/api\/customers\/(\d+)\/transfer-card$/);
+        if (transferMatch && method === 'POST') {
+          const id = Number(transferMatch[1]);
+          const body = await readJsonBody(req);
+          return sendJson(res, 200, transferCustomerCard(db, id, body));
         }
 
         const txDeleteMatch = pathname.match(/^\/api\/transactions\/(\d+)\/delete$/);

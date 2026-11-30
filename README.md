@@ -16,18 +16,36 @@ A 100% local, offline-first loyalty and rewards application built for **Cookies 
 
 ### Manual Launch (Development / This PC)
 
-1. Double-click **`Launch Cookies.vbs`** (silent background launch) or **`Start Cookies Reward Center.bat`** (or **`Restart Cookies Server.bat`** after updating files).
+1. Double-click **`Start Cookies Reward Center.bat`**. After updating application files, use **`Restart Cookies Server.bat`** to reload the server.
 2. Open your browser to **`http://127.0.0.1:3456`**.
+
+### Linux Mint Demo (Separate Local Copy)
+
+The GitHub Pages link displays the project README; it cannot run the Node server or SQLite database. To run the full app on Linux Mint, use a separate clone so its database stays on your laptop and separate from any Windows installation:
+
+1. Install Git and Node.js 22 or newer.
+2. Open Terminal and run:
+
+   ```bash
+   git clone https://github.com/timspin-ops/Cookies-Rewards.git cookies-rewards-linux
+   cd cookies-rewards-linux
+   bash "Start Cookies Reward Center Linux.sh"
+   ```
+3. The script starts the local app and opens it in your browser at **`http://127.0.0.1:3456`**. Keep the Terminal open while using the app; press **Ctrl+C** there to stop it.
+
+The Linux clone creates and uses its own `data/cookies_rewards.sqlite`; it does not share or overwrite the Windows shop database. Admin backup-folder selection uses the Linux folder picker when `zenity` is installed; you can also type a backup path directly.
 
 ## Key Features
 
 - **FIND Customer**: Search instantly by customer name, telephone number, address, or loyalty card swipe.
 - **ADD Purchase**: Enter spend amount to automatically calculate and credit reward balance at the store's default `%` (or an unlocked customer-specific `%`).
 - **REDEEM Rewards**: View customer balance, deduct any amount (or full balance), and get a bold **"TAKE THIS DISCOUNT TO THE TILL"** summary.
+- **Update Balance & Transfer Card**: Add/remove balance adjustments or transfer the customer account and balance to a replacement card.
+- **Remove Card**: From **Edit Customer**, an Admin can remove a card while keeping the customer account and rewards balance. Admins can also permanently delete the customer account and its history there.
 - **1-Page Printable Receipt**: Print a clean single-page receipt showing previous balance, added/used rewards, current balance, and date/time stamp.
 - **ADD New Customer & Balance Transfer**: Requires at least one of Name, Phone, or Address, plus an optional **Opening / Transfer Balance** to migrate from the old system.
 - **Custom Customer % Override**: Protected by the Admin password (default **`Admin123`**, changeable in Setup) during customer setup or editing.
-- **Analysis Page**: Interactive Day / Week / Month charts, totals, and top customer tables.
+- **Report Page**: Interactive Day / Week / Month charts, totals, and top customer tables.
 - **Setup (`⚙️`) Page**:
   - Configure default store reward `%`, currency symbol, and shop name.
   - Back up data to any folder or USB flash drive (with Windows folder picker + daily auto-backup scheduler).

@@ -28,6 +28,8 @@
     pendingDeleteTxId: null,
     adminToken: '',
     adminUnlocked: false,
+    pendingDeleteCustomerId: null,
+    pendingDeleteAction: '',
   };
 
   // --- Helpers ---
@@ -317,11 +319,15 @@
 
     $('purchaseRateLabel').textContent = `${customer.effective_reward_percent}%`;
     $('redeemAvailLabel').textContent = formatMoney(customer.rewards_balance_pence);
-
+    $('adjustAvailLabel').textContent = formatMoney(customer.rewards_balance_pence);
+    $('transferOldCardText').value = customer.card_number || 'No card assigned';
+    $('transferNewCardInput').value = '';
     $('purchaseAmountInput').value = '';
     $('purchaseNoteInput').value = '';
     $('redeemAmountInput').value = '';
     $('redeemNoteInput').value = '';
+    $('adjustBalanceAmount').value = '';
+    $('adjustBalanceNote').value = '';
     updatePurchasePreview();
     updateRedeemPreview();
 
@@ -471,6 +477,55 @@
     }
   }
 
+  async function handleUpdateBalance(e) {
+    e.preventDefault();
+    if (!state.currentCustomerData) return;
+    const customerId = state.currentCustomerData.customer.id;
+    const mode = $('adjustBalanceMode').value;
+    try {
+      const result = await api(`/api/customers/${customerId}/adjust-balance`, {
+        method: 'POST',
+        body: JSON.stringify({
+          amount: $('adjustBalanceAmount').value,
+          mode,
+          note: $('adjustBalanceNote').value,
+        }),
+      });
+      state.currentCustomerData = result;
+      renderCustomerDetail(result);
+      showTxResultBanner('adjustment', result.transaction, result.customer);
+      loadBootstrap();
+      showToast(mode === 'add' ? 'Rewards balance added!' : 'Rewards balance removed!');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  async function handleTransferCard(e) {
+    e.preventDefault();
+    if (!state.currentCustomerData) return;
+    const customerId = state.currentCustomerData.customer.id;
+    const newCardNumber = $('transferNewCardInput').value.trim();
+    if (!newCardNumber) {
+      showToast('Swipe or enter the new Card ID.', 'error');
+      $('transferNewCardInput').focus();
+      return;
+    }
+    try {
+      const result = await api(`/api/customers/${customerId}/transfer-card`, {
+        method: 'POST',
+        body: JSON.stringify({ new_card_number: newCardNumber }),
+      });
+      state.currentCustomerData = result;
+      renderCustomerDetail(result);
+      showTxResultBanner('transfer', result.transaction, result.customer);
+      loadBootstrap();
+      showToast('Account transferred to the new card!');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
   function showJustRedeemedCard(tx) {
     const used = Math.abs(Number(tx.reward_delta_pence || 0));
     state.lastReceiptTxId = tx.id;
@@ -491,7 +546,7 @@
 
   function showTxResultBanner(kind, tx, customer) {
     const banner = $('txResultBanner');
-    banner.classList.remove('hidden', 'is-redeem', 'is-purchase');
+    banner.classList.remove('hidden', 'is-redeem', 'is-purchase', 'is-adjustment', 'is-transfer');
     state.lastReceiptTxId = tx.id;
 
     if (kind === 'redeem') {
@@ -500,6 +555,17 @@
       $('txResultTitle').textContent = `TAKE THIS DISCOUNT TO THE TILL: ${formatMoney(used)}`;
       $('txResultSub').textContent = `Deduct ${formatMoney(used)} from ${customer.name || 'customer'}’s till total • ${formatDateTime(tx.created_at)}`;
       $('txResultBalances').textContent = `Previous Balance: ${formatMoney(tx.previous_balance_pence)}  →  New Balance: ${formatMoney(tx.new_balance_pence)}`;
+    } else if (kind === 'adjustment') {
+      const delta = Number(tx.reward_delta_pence || 0);
+      banner.classList.add('is-adjustment');
+      $('txResultTitle').textContent = `BALANCE ${delta >= 0 ? 'ADDED' : 'REMOVED'}: ${delta >= 0 ? '+' : '-'}${formatMoney(Math.abs(delta))}`;
+      $('txResultSub').textContent = `${tx.note || 'Balance updated by shopkeeper'} • ${formatDateTime(tx.created_at)}`;
+      $('txResultBalances').textContent = `Previous Balance: ${formatMoney(tx.previous_balance_pence)}  →  New Balance: ${formatMoney(tx.new_balance_pence)}`;
+    } else if (kind === 'transfer') {
+      banner.classList.add('is-transfer');
+      $('txResultTitle').textContent = `ACCOUNT TRANSFERRED TO CARD ${customer.card_number}`;
+      $('txResultSub').textContent = `${tx.note} • ${formatDateTime(tx.created_at)}`;
+      $('txResultBalances').textContent = `Balance kept at ${formatMoney(customer.rewards_balance_pence)} — name and phone kept on this account`;
     } else {
       const added = Number(tx.reward_delta_pence || 0);
       banner.classList.add('is-purchase');
@@ -519,6 +585,7 @@
     $('overrideCodePrompt').classList.add('hidden');
     $('customPercentRow').classList.toggle('hidden', !adminSessionActive);
     $('unlockOverrideBtn').classList.toggle('hidden', adminSessionActive);
+    $('editCustomerDangerZone').classList.toggle('hidden', !customer || !adminSessionActive);
 
     const defaultPct = state.settings.default_reward_percent || 5;
 
@@ -531,6 +598,7 @@
       $('custFormPhone').value = customer.phone || '';
       $('custFormAddress').value = customer.address || '';
       $('custFormCard').value = customer.card_number || '';
+      $('removeCustomerCardBtn').classList.toggle('hidden', !customer.card_number);
       $('custFormSince').value = customer.created_at ? String(customer.created_at).slice(0, 10) : '';
       $('custFormNotes').value = customer.notes || '';
       $('openingBalanceGroup').classList.add('hidden');
@@ -554,6 +622,7 @@
       $('custFormPhone').value = '';
       $('custFormAddress').value = '';
       $('custFormCard').value = '';
+      $('removeCustomerCardBtn').classList.add('hidden');
       $('custFormSince').value = formatLocalYmd(new Date());
       $('custFormNotes').value = '';
       $('custFormOpeningBalance').value = '';
@@ -611,9 +680,10 @@
     }
 
     const hasFullName = $('custFormFirst').value.trim() && $('custFormLast').value.trim();
-    if (!payload.card_number.trim() || (!payload.phone.trim() && !hasFullName)) {
+    const hasAddress = payload.address.trim();
+    if (!payload.phone.trim() && !hasFullName && !hasAddress) {
       $('customerFormError').textContent =
-        'Please enter the Card ID, plus either a Telephone Number or both First and Last Name.';
+        'Please enter at least a Telephone Number, Name, or Address.';
       $('customerFormError').classList.remove('hidden');
       return;
     }
@@ -1120,6 +1190,60 @@
     }
   }
 
+  function openDeleteCustomerModal(action) {
+    if (!state.currentCustomerData || !(state.adminUnlocked && state.adminToken)) return;
+    state.pendingDeleteCustomerId = state.currentCustomerData.customer.id;
+    state.pendingDeleteAction = action;
+    const customer = state.currentCustomerData.customer;
+    const displayName = customer.name || customer.phone || `Customer #${customer.id}`;
+    if (action === 'card') {
+      $('confirmDeleteCustomerTitle').textContent = 'Remove Card?';
+      $('confirmDeleteCustomerMessage').textContent =
+        `Remove Card ${customer.card_number} from ${displayName}? Their customer account and rewards balance will remain.`;
+      $('confirmDeleteCustomerBtn').textContent = 'Yes, Remove Card';
+    } else {
+      $('confirmDeleteCustomerTitle').textContent = 'Delete Customer?';
+      $('confirmDeleteCustomerMessage').textContent =
+        `Permanently delete ${displayName}, including their card, rewards balance, and transaction history?`;
+      $('confirmDeleteCustomerBtn').textContent = 'Yes, Delete Customer';
+    }
+    $('confirmDeleteCustomerModal').classList.remove('hidden');
+  }
+
+  function closeDeleteCustomerModal() {
+    state.pendingDeleteCustomerId = null;
+    state.pendingDeleteAction = '';
+    $('confirmDeleteCustomerModal').classList.add('hidden');
+  }
+
+  async function executeDeleteCustomer() {
+    if (!state.pendingDeleteCustomerId) return;
+    const customerId = state.pendingDeleteCustomerId;
+    const action = state.pendingDeleteAction;
+    try {
+      if (action === 'card') {
+        const result = await api(`/api/customers/${customerId}/card`, { method: 'DELETE' });
+        state.currentCustomerData = result;
+        closeDeleteCustomerModal();
+        closeCustomerModal();
+        renderCustomerDetail(result);
+        await loadBootstrap();
+        showToast('Card removed. Customer account and balance are still available by name or phone.');
+        return;
+      }
+
+      await api(`/api/customers/${customerId}`, { method: 'DELETE' });
+      closeDeleteCustomerModal();
+      closeCustomerModal();
+      $('searchInput').value = '';
+      switchView('home');
+      await loadBootstrap();
+      showToast('Customer, card, balance, and history deleted.');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
   async function loadSetupView() {
     const data = await api('/api/settings');
     state.settings = data.settings;
@@ -1607,6 +1731,8 @@
 
     $('addPurchaseForm').addEventListener('submit', handleAddPurchase);
     $('redeemForm').addEventListener('submit', handleRedeemRewards);
+    $('updateBalanceForm').addEventListener('submit', handleUpdateBalance);
+    $('transferCardForm').addEventListener('submit', handleTransferCard);
 
     $('txResultPrintBtn').addEventListener('click', () => {
       if (state.lastReceiptTxId) openReceiptForTransaction(state.lastReceiptTxId);
@@ -1674,6 +1800,11 @@
     $('adminLoginForm').addEventListener('submit', handleAdminLogin);
     $('adminLockBtn').addEventListener('click', handleAdminLogout);
     $('changePasswordForm').addEventListener('submit', handleChangeAdminPassword);
+    $('removeCustomerCardBtn').addEventListener('click', () => openDeleteCustomerModal('card'));
+    $('deleteCustomerAccountBtn').addEventListener('click', () => openDeleteCustomerModal('customer'));
+    $('closeDeleteCustomerModalBtn').addEventListener('click', closeDeleteCustomerModal);
+    $('cancelDeleteCustomerBtn').addEventListener('click', closeDeleteCustomerModal);
+    $('confirmDeleteCustomerBtn').addEventListener('click', executeDeleteCustomer);
     $('settingsForm').addEventListener('submit', saveStoreSettings);
     document.querySelectorAll('.backup-choice-btn').forEach((btn) => {
       btn.addEventListener('click', () => selectBackupMethod(btn.dataset.backupMethod));

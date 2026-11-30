@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Cookies Reward Center</title>
   <link rel="icon" type="image/png" href="/assets/cookies-logo-dog.png" />
-  <link rel="stylesheet" href="/styles.css?v=13" />
+  <link rel="stylesheet" href="/styles.css?v=14" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -30,7 +30,7 @@
             <span class="nav-ico">➕</span><span>Add Customer</span>
           </button>
           <button class="nav-btn" data-view="analysis" type="button">
-            <span class="nav-ico">📊</span><span>Analysis</span>
+            <span class="nav-ico">📊</span><span>Report</span>
           </button>
           <button class="nav-btn" data-view="setup" type="button">
             <span class="nav-ico">⚙️</span><span>Setup</span>
@@ -196,7 +196,7 @@
           </div>
         </div>
 
-        <!-- Two Big Action Cards: ADD PURCHASE & REDEEM REWARDS -->
+        <!-- Four Big Action Cards -->
         <div class="action-cards-grid">
           <!-- ADD PURCHASE -->
           <form id="addPurchaseForm" class="card action-card action-purchase">
@@ -282,6 +282,63 @@
               🎟️ REDEEM REWARDS FOR TILL
             </button>
           </form>
+
+          <!-- UPDATE BALANCE -->
+          <details id="updateBalancePanel" class="card action-card action-adjust action-collapse">
+            <summary class="action-summary">
+              <span>
+                <span class="eyebrow">Correct or Move a Balance</span>
+                <strong>Update Balance</strong>
+              </span>
+              <span class="card-badge-icon">⚖️</span>
+            </summary>
+            <form id="updateBalanceForm" class="action-collapse-body">
+            <p class="card-desc">
+              Add or remove rewards already on this card. Available: <strong id="adjustAvailLabel">£0.00</strong>
+            </p>
+            <div class="form-group">
+              <label for="adjustBalanceMode">Choose Action</label>
+              <select id="adjustBalanceMode" class="input-md">
+                <option value="add">Add money</option>
+                <option value="remove">Remove money</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="adjustBalanceAmount">Amount (<span class="curr-sym">£</span>)</label>
+              <input id="adjustBalanceAmount" class="input-xl" type="number" step="0.01" min="0.01" placeholder="e.g. 10.00" required />
+            </div>
+            <div class="form-group">
+              <label for="adjustBalanceNote">Reason (optional)</label>
+              <input id="adjustBalanceNote" class="input-md" type="text" placeholder="e.g. Transfer correction" />
+            </div>
+            <button class="btn btn-danger btn-xl btn-block" type="submit">UPDATE BALANCE</button>
+            </form>
+          </details>
+
+          <!-- TRANSFER CARD -->
+          <details id="transferCardPanel" class="card action-card action-transfer action-collapse">
+            <summary class="action-summary">
+              <span>
+                <span class="eyebrow">Move an Existing Account</span>
+                <strong>Transfer to New Card</strong>
+              </span>
+              <span class="card-badge-icon">💳</span>
+            </summary>
+            <form id="transferCardForm" class="action-collapse-body">
+            <p class="card-desc">
+              Move this account, name, phone, and balance to a new card. Swipe or type the new Card ID.
+            </p>
+            <div class="form-group">
+              <label for="transferOldCardText">Current Card ID</label>
+              <input id="transferOldCardText" class="input-md" type="text" readonly />
+            </div>
+            <div class="form-group">
+              <label for="transferNewCardInput">New Card ID</label>
+              <input id="transferNewCardInput" class="input-xl" type="text" placeholder="Swipe or type new card" required />
+            </div>
+            <button class="btn btn-primary btn-xl btn-block" type="submit">YES — TRANSFER ACCOUNT</button>
+            </form>
+          </details>
         </div>
 
         <!-- Transaction History -->
@@ -301,7 +358,7 @@
       <section id="view-analysis" class="view">
         <div class="page-head-row">
           <div>
-            <h1>Rewards &amp; Sales Analysis</h1>
+            <h1>Rewards &amp; Sales Report</h1>
             <p class="muted">Pick a date range below — all totals and charts update together automatically.</p>
           </div>
           <span id="analysisActiveRangeBadge" class="rate-pill">Last 30 Days</span>
@@ -404,11 +461,11 @@
             <div class="admin-auth-head">
               <div>
                 <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                  <h2 style="margin:0;">🔐 Admin Access</h2>
+                  <h2 style="margin:0;">🔐 ADMIN</h2>
                   <span id="adminStatusBadge" class="badge badge-test">Locked</span>
                 </div>
                 <p class="card-desc" style="margin:6px 0 0;">
-                  Admin password is required to change Default Reward %, download reports, upload/restore a backup, or update the Admin password.
+                  Enter the ADMIN password to open shop settings and tools.
                 </p>
               </div>
 
@@ -417,10 +474,10 @@
                   id="adminPasswordInput"
                   class="input-md"
                   type="password"
-                  placeholder="Enter Admin password"
+                  placeholder="Enter password"
                   autocomplete="current-password"
                 />
-                <button id="adminUnlockBtn" class="btn btn-primary" type="submit">🔓 Unlock Admin</button>
+                <button id="adminUnlockBtn" class="btn btn-primary" type="submit">🔓 Enter ADMIN</button>
               </form>
 
               <div id="adminUnlockedActions" class="admin-unlocked-row hidden">
@@ -855,7 +912,7 @@
         <form id="customerForm">
           <input type="hidden" id="custFormId" />
           <p class="form-hint">
-            Required: <strong>Card ID</strong>, plus a <strong>Telephone Number</strong> or both <strong>First and Last Name</strong>.
+            Create an account with just a <strong>Telephone Number</strong>. A Card ID is optional.
           </p>
 
           <div class="form-row-2">
@@ -927,6 +984,15 @@
 
           <div id="customerFormError" class="form-error hidden"></div>
 
+          <div id="editCustomerDangerZone" class="edit-customer-danger-zone hidden">
+            <strong>Card and account removal</strong>
+            <p class="field-sub">Removing a card keeps this customer and their balance. Deleting the customer permanently removes their balance and history.</p>
+            <div class="btn-row-wrap">
+              <button id="removeCustomerCardBtn" class="btn btn-danger btn-sm" type="button">Remove Card</button>
+              <button id="deleteCustomerAccountBtn" class="btn btn-danger btn-sm" type="button">Delete Customer &amp; History</button>
+            </div>
+          </div>
+
           <div class="modal-footer">
             <button id="cancelCustomerModalBtn" class="btn btn-ghost" type="button">Cancel</button>
             <button id="saveCustomerBtn" class="btn btn-primary btn-lg" type="submit">Save Customer</button>
@@ -950,6 +1016,22 @@
         <div class="modal-footer">
           <button class="btn btn-ghost close-confirm-test" type="button">Cancel</button>
           <button id="confirmDeleteTestBtn" class="btn btn-danger btn-lg" type="button">Yes, Delete Test Customers</button>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- MODAL: CONFIRM DELETE CUSTOMER -->
+    <div id="confirmDeleteCustomerModal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true">
+      <div class="modal-card modal-sm">
+        <div class="modal-header">
+          <h2 id="confirmDeleteCustomerTitle">Confirm Removal</h2>
+          <button id="closeDeleteCustomerModalBtn" class="btn btn-ghost btn-sm" type="button">✕</button>
+        </div>
+        <p id="confirmDeleteCustomerMessage" class="card-desc"></p>
+        <div class="modal-footer">
+          <button id="cancelDeleteCustomerBtn" class="btn btn-ghost" type="button">Cancel</button>
+          <button id="confirmDeleteCustomerBtn" class="btn btn-danger btn-lg" type="button">Confirm</button>
         </div>
       </div>
     </div>
@@ -1016,6 +1098,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=15"></script>
+  <script src="/app.js?v=16"></script>
 </body>
 </html>

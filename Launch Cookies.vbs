@@ -14,8 +14,16 @@ isRunning = shell.Run(checkCmd, 0, True)
 
 If isRunning <> 0 Then
   shell.CurrentDirectory = appDir
-  shell.Run "cmd /c " & nodeExe & " """ & appDir & "\server.js""", 0, False
-  WScript.Sleep 1600
+  shell.Run nodeExe & " """ & appDir & "\server.js""", 0, False
+  For attempt = 1 To 30
+    WScript.Sleep 500
+    isRunning = shell.Run(checkCmd, 0, True)
+    If isRunning = 0 Then Exit For
+  Next
+  If isRunning <> 0 Then
+    MsgBox "Cookies Reward Center did not start. Check that Node.js 22+ is available and try again.",  vbExclamation, "Cookies Reward Center"
+    WScript.Quit 1
+  End If
 End If
 
 shell.Run "http://127.0.0.1:3456", 1, False

@@ -112,6 +112,14 @@ async function runTests() {
     assert.equal(realCust.data.transactions[0].type, 'OPENING_BALANCE');
     const realId = realCust.data.customer.id;
 
+    // Phone-only account with no name and no card ID
+    const phoneOnly = await req('POST', '/api/customers', {
+      phone: '07000 111222',
+    });
+    assert.equal(phoneOnly.status, 201);
+    assert.equal(phoneOnly.data.customer.phone, '07000 111222');
+    assert.equal(phoneOnly.data.customer.card_number, '');
+
     // 4. Admin password enforcement for custom customer % (legacy 987654321 rejected)
     const badCode = await req('PUT', `/api/customers/${realId}`, {
       custom_reward_percent: 10,
@@ -159,6 +167,35 @@ async function runTests() {
     assert.equal(redeem.data.transaction.reward_delta_pence, -650);
     assert.equal(redeem.data.transaction.previous_balance_pence, 1650);
     assert.equal(redeem.data.transaction.new_balance_pence, 1000);
+
+    // 6b. Shopkeeper balance add/remove adjustment
+    const phoneOnlyId = phoneOnly.data.customer.id;
+    const adjustAdd = await req('POST', `/api/customers/${phoneOnlyId}/adjust-balance`, {
+      amount: 3.25,
+      mode: 'add',
+      note: 'Corrected old-system balance',
+    });
+    assert.equal(adjustAdd.status, 201);
+    assert.equal(adjustAdd.data.transaction.type, 'ADJUSTMENT');
+    assert.equal(adjustAdd.data.transaction.reward_delta_pence, 325);
+    assert.equal(adjustAdd.data.customer.rewards_balance_pence, 325);
+
+    const adjustRemove = await req('POST', `/api/customers/${phoneOnlyId}/adjust-balance`, {
+      amount: 1.25,
+      mode: 'remove',
+    });
+    assert.equal(adjustRemove.status, 201);
+    assert.equal(adjustRemove.data.transaction.reward_delta_pence, -125);
+    assert.equal(adjustRemove.data.customer.rewards_balance_pence, 200);
+
+    // 6c. Transfer account details and balance to a new card
+    const transfer = await req('POST', `/api/customers/${phoneOnlyId}/transfer-card`, {
+      new_card_number: 'CK-NEW-9001',
+    });
+    assert.equal(transfer.status, 200);
+    assert.equal(transfer.data.customer.card_number, 'CK-NEW-9001');
+    assert.equal(transfer.data.customer.phone, '07000 111222');
+    assert.equal(transfer.data.customer.rewards_balance_pence, 200);
 
     // 7. Analysis endpoints (day / week / month / year spanning 10 years + custom date range)
     for (const period of ['day', 'week', 'month', 'year']) {
@@ -211,6 +248,36 @@ async function runTests() {
     assert.equal(loginRes.status, 200);
     const adminToken = loginRes.data.token;
     assert.ok(adminToken);
+
+    // Removing a card requires Admin, removes card lookup, and preserves the account and balance
+    const unauthRemoveCard = await req('DELETE', `/api/customers/${phoneOnlyId}/card`);
+    assert.equal(unauthRemoveCard.status, 401);
+    const removeCard = await req('DELETE', `/api/customers/${phoneOnlyId}/card`, null, adminToken);
+    assert.equal(removeCard.status, 200);
+    assert.equal(removeCard.data.customer.card_number, '');
+    assert.equal(removeCard.data.customer.phone, '07000 111222');
+    assert.equal(removeCard.data.customer.rewards_balance_pence, 200);
+    const oldCardLookup = await req('GET', '/api/customers?q=CK-NEW-9001');
+    assert.equal(oldCardLookup.data.customers.some((c) => c.id === phoneOnlyId), false);
+    const retainedAccount = await req('GET', `/api/customers/${phoneOnlyId}`);
+    assert.equal(retainedAccount.status, 200);
+
+    // 8b. Customer deletion requires the unlocked Admin session
+    const deleteCandidate = await req('POST', '/api/customers', {
+      name: 'Temporary Admin Delete Test',
+      phone: '07000 999888',
+    });
+    assert.equal(deleteCandidate.status, 201);
+    const deleteCandidateId = deleteCandidate.data.customer.id;
+    const unauthDeleteCustomer = await req('DELETE', `/api/customers/${deleteCandidateId}`);
+    assert.equal(unauthDeleteCustomer.status, 401);
+    const authDeleteCustomer = await req(
+      'DELETE',
+      `/api/customers/${deleteCandidateId}`,
+      null,
+      adminToken
+    );
+    assert.equal(authDeleteCustomer.status, 200);
 
     // 9. Default % update: future-only vs all historical records
     const stdCust = await req('POST', '/api/customers', {
@@ -385,7 +452,7 @@ async function runTests() {
     assert.equal(delTest.status, 200);
     assert.equal(delTest.data.deleted_count, 7000);
     assert.equal(delTest.data.counts.test_customers, 0);
-    assert.equal(delTest.data.counts.real_customers, 3);
+    assert.equal(delTest.data.counts.real_customers, 4);
 
     const checkReal = await req('GET', `/api/customers/${realId}`);
     assert.equal(checkReal.status, 200);
@@ -397,7 +464,7 @@ async function runTests() {
     assert.equal(unauthRestore.status, 401);
     const restoreRes = await req('POST', '/api/backup/restore', backupPayload, adminToken);
     assert.equal(restoreRes.status, 200);
-    assert.equal(restoreRes.data.counts.total_customers, 7003);
+    assert.equal(restoreRes.data.counts.total_customers, 7004);
     const restoredDelCust = await req('GET', `/api/customers/${delCustId}`);
     assert.equal(restoredDelCust.data.transactions.filter((t) => t.is_deleted === 1).length, 2);
 

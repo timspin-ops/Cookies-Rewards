@@ -50,6 +50,6 @@ echo   Look for "Cookies Reward Center" on your Desktop.
 echo ========================================================
 echo.
 echo Opening Cookies Reward Center now...
-wscript.exe "%DEST%\Launch Cookies.vbs"
+call "%DEST%\Start Cookies Reward Center.bat"
 timeout /t 2 /nobreak >nul
 exit /b 0
