@@ -8,6 +8,7 @@
       delete_tx_requires_admin: '1',
       sales_tax_percent: '9.3',
       tax_calc_mode: 'inclusive',
+      receipt_for_purchase: '0',
     },
     swiperDetected: false,
     counts: {
@@ -759,6 +760,8 @@
     const banner = $('txResultBanner');
     banner.classList.remove('hidden', 'is-redeem', 'is-purchase', 'is-adjustment', 'is-transfer');
     state.lastReceiptTxId = tx.id;
+    const hidePrint = kind === 'purchase' && state.settings.receipt_for_purchase !== '1';
+    $('txResultPrintBtn').classList.toggle('hidden', hidePrint);
 
     if (kind === 'redeem') {
       const used = Math.abs(Number(tx.reward_delta_pence || 0));
@@ -1736,6 +1739,7 @@
     const taxModeVal = state.settings.tax_calc_mode === 'flat' ? 'flat' : 'inclusive';
     const taxModeRadio = document.querySelector(`input[name="taxCalcMode"][value="${taxModeVal}"]`);
     if (taxModeRadio) taxModeRadio.checked = true;
+    $('settingReceiptForPurchase').checked = state.settings.receipt_for_purchase === '1';
     $('settingCurrency').value = state.settings.currency_symbol || '£';
     $('settingShopName').value = state.settings.shop_name || 'Cookies Pet Shop';
     $('settingBackupPath').value = state.settings.backup_path || '';
@@ -1922,6 +1926,7 @@
         body: JSON.stringify({
           sales_tax_percent: $('settingSalesTaxPercent').value,
           tax_calc_mode: (document.querySelector('input[name="taxCalcMode"]:checked') || {}).value || 'inclusive',
+          receipt_for_purchase: $('settingReceiptForPurchase').checked ? '1' : '0',
           currency_symbol: $('settingCurrency').value,
           shop_name: $('settingShopName').value,
           permissions: JSON.stringify(readPermTable()),
