@@ -4,9 +4,10 @@
       default_reward_percent: '5',
       currency_symbol: '£',
       shop_name: 'Cookies Pet Shop',
-      card_swiper_enabled: '1',
+      card_swiper_enabled: '0',
       delete_tx_requires_admin: '1',
     },
+    swiperDetected: false,
     counts: {
       total_customers: 0,
       test_customers: 0,
@@ -30,6 +31,7 @@
     adminUnlocked: false,
     pendingDeleteCustomerId: null,
     pendingDeleteAction: '',
+    eodData: null,
   };
 
   // --- Helpers ---
@@ -120,8 +122,167 @@
     return data;
   }
 
+  // --- Customer field config (Collect / Display / Required) ---
+  const FIELD_DEFS = [
+    ['first', 'First Name', 'custFormFirst', null],
+    ['last', 'Last Name', 'custFormLast', null],
+    ['phone', 'Telephone', 'custFormPhone', 'custPhoneText'],
+    ['card', 'Card ID', 'custFormCard', 'custCardText'],
+    ['address', 'Address', 'custFormAddress', 'custAddressText'],
+    ['since', 'Customer Since', 'custFormSince', 'custSinceText'],
+    ['notes', 'Notes', 'custFormNotes', 'custNotesText'],
+  ];
+  const FIELD_DEFAULTS = {
+    first: { c: 1, d: 1, r: 0 }, last: { c: 1, d: 1, r: 0 }, phone: { c: 1, d: 0, r: 1 },
+    card: { c: 1, d: 1, r: 0 }, address: { c: 0, d: 0, r: 0 }, since: { c: 0, d: 0, r: 0 }, notes: { c: 0, d: 0, r: 0 },
+  };
+  function getFieldConfig() {
+    let saved = {};
+    try { saved = JSON.parse(state.settings.field_config || '{}') || {}; } catch (_) { saved = {}; }
+    const out = {};
+    for (const [k] of FIELD_DEFS) out[k] = { ...FIELD_DEFAULTS[k], ...(saved[k] || {}) };
+    return out;
+  }
+  function applyFieldConfig() {
+    document.body.classList.remove('hide-extra-fields');
+    const fc = getFieldConfig();
+    let css = '.fc-table{width:100%;border-collapse:collapse;font-size:0.88rem}.fc-table th,.fc-table td{border:1px solid #e7dfd5;padding:4px 8px;text-align:center}.fc-table th:first-child,.fc-table td:first-child{text-align:left;font-weight:600}.fc-table input{width:18px;height:18px;cursor:pointer}';
+    for (const [k, , formId, dispId] of FIELD_DEFS) {
+      const f = fc[k];
+      const grp = $(formId) && $(formId).closest('.form-group');
+      if (grp) {
+        grp.style.display = f.c ? '' : 'none';
+        const lbl = grp.querySelector('label');
+        if (lbl) { lbl.dataset.base = lbl.dataset.base || lbl.textContent; lbl.textContent = lbl.dataset.base + (f.r ? ' *' : ''); }
+      }
+      if (dispId && $(dispId)) $(dispId).parentElement.style.display = f.d ? '' : 'none';
+      if (!f.d) css += `[data-fd="${k}"]{display:none!important}`;
+    }
+    if (!fc.first.d && !fc.last.d) css += '[data-fd="name"]{display:none!important}';
+    const pm = getPerms();
+    if (!pm.delete_tx.a) css += '[data-delete-tx]{display:none!important}';
+    if ($('updateBalancePanel')) {
+      $('updateBalancePanel').classList.toggle('hidden', !pm.update_balance.a);
+    }
+    if ($('adjustAdminPwGroup')) {
+      const needPw = Boolean(pm.update_balance.a && pm.update_balance.p && !state.adminUnlocked);
+      $('adjustAdminPwGroup').classList.toggle('hidden', !needPw);
+    }
+    if ($('custNameHeading')) $('custNameHeading').dataset.fd = 'name';
+    let st = document.getElementById('fcStyle');
+    if (!st) { st = document.createElement('style'); st.id = 'fcStyle'; document.head.appendChild(st); }
+    st.textContent = css;
+  }
+  function renderFieldConfigTable() {
+    const fc = getFieldConfig();
+    $('fieldConfigTable').innerHTML = `<table class="fc-table"><thead><tr><th>Field</th><th>Collect</th><th>Display</th><th>Required</th></tr></thead><tbody>${
+      FIELD_DEFS.map(([k, l]) => `<tr><td>${l}</td>${['c', 'd', 'r'].map((p) => `<td><input type="checkbox" data-fck="${k}" data-fcp="${p}" ${fc[k][p] ? 'checked' : ''}></td>`).join('')}</tr>`).join('')
+    }<tr><td>Rewards Balance</td><td>✔</td><td>✔</td><td>—</td></tr></tbody></table>`;
+  }
+  function readFieldConfigTable() {
+    const out = getFieldConfig();
+    document.querySelectorAll('#fieldConfigTable input[data-fck]').forEach((i) => { out[i.dataset.fck][i.dataset.fcp] = i.checked ? 1 : 0; });
+    return out;
+  }
+  document.addEventListener('change', (e) => {
+    const t = e.target;
+    if (!t.dataset || !t.dataset.fck) return;
+    const q = (p) => document.querySelector(`#fieldConfigTable input[data-fck="${t.dataset.fck}"][data-fcp="${p}"]`);
+    if (t.dataset.fcp !== 'c' && t.checked) q('c').checked = true;
+    if (t.dataset.fcp === 'c' && !t.checked) { q('d').checked = false; q('r').checked = false; }
+  });
+
+  // --- Staff permissions table (Allowed / Needs Admin password) ---
+  const PERM_DEFS = [
+    ['delete_tx', 'Delete a transaction (marked DELETED)'],
+    ['update_balance', "Update a customer's balance manually"],
+    ['opening_balance', 'Enter opening / transferred balance (new customer)'],
+  ];
+  function getPerms() {
+    const def = {
+      delete_tx: { a: 1, p: state.settings.delete_tx_requires_admin === '0' ? 0 : 1 },
+      update_balance: { a: 1, p: 0 },
+      opening_balance: { a: 1, p: 0 },
+    };
+    let saved = {};
+    try { saved = JSON.parse(state.settings.permissions || '{}') || {}; } catch (_) { saved = {}; }
+    for (const [k] of PERM_DEFS) def[k] = { ...def[k], ...(saved[k] || {}) };
+    return def;
+  }
+  function renderPermTable() {
+    const pm = getPerms();
+    $('permTable').innerHTML = `<table class="fc-table"><thead><tr><th>Action</th><th>Allowed</th><th>Needs Admin Password</th></tr></thead><tbody>${
+      PERM_DEFS.map(([k, l]) => `<tr><td>${l}</td>${['a', 'p'].map((p) => `<td><input type="checkbox" data-pmk="${k}" data-pmp="${p}" ${pm[k][p] ? 'checked' : ''}></td>`).join('')}</tr>`).join('')
+    }</tbody></table>`;
+  }
+  function readPermTable() {
+    const out = getPerms();
+    document.querySelectorAll('#permTable input[data-pmk]').forEach((i) => { out[i.dataset.pmk][i.dataset.pmp] = i.checked ? 1 : 0; });
+    return out;
+  }
+  async function loadPrinters() {
+    try {
+      const d = await api('/api/printers');
+      const selected = d.selected !== undefined ? d.selected : (state.settings.receipt_printer || '');
+      const opts = ['<option value="">Browser Print Dialog (ask each time)</option>'];
+      (d.printers || []).forEach((p) => {
+        const name = p && p.Name ? String(p.Name) : '';
+        if (!name) return;
+        const isSel = selected ? name === selected : false;
+        opts.push(`<option value="${escapeHtml(name)}" ${isSel ? 'selected' : ''}>${escapeHtml(name)}${p.Default ? ' (Windows Default)' : ''}</option>`);
+      });
+      $('settingPrinter').innerHTML = opts.join('');
+      if (selected) $('settingPrinter').value = selected;
+    } catch (_) {
+      $('settingPrinter').innerHTML = '<option value="">Browser Print Dialog (ask each time)</option>';
+    }
+  }
+  document.addEventListener('change', (e) => {
+    const t = e.target;
+    if (!t.dataset || !t.dataset.pmk) return;
+    const q = (p) => document.querySelector(`#permTable input[data-pmk="${t.dataset.pmk}"][data-pmp="${p}"]`);
+    if (t.dataset.pmp === 'p' && t.checked) q('a').checked = true;
+    if (t.dataset.pmp === 'a' && !t.checked) q('p').checked = false;
+  });
+  document.addEventListener('click', async (e) => {
+    if (e.target.closest('#setPrinterBtn')) {
+      const name = $('settingPrinter').value;
+      try {
+        const res = await api('/api/printers/default', { method: 'POST', body: JSON.stringify({ name }) });
+        state.settings = res.settings || { ...state.settings, receipt_printer: name };
+        showToast(name ? ('Receipt printer saved: ' + name) : 'Saved: Browser Print Dialog');
+      } catch (err) { showToast(err.message, 'error'); }
+      return;
+    }
+    if (e.target.closest('#testPrinterBtn')) {
+      const name = $('settingPrinter').value;
+      if (!name) {
+        showToast('Pick a POS printer from the list first.', 'error');
+        return;
+      }
+      try {
+        await api('/api/print-slip', {
+          method: 'POST',
+          body: JSON.stringify({
+            printer: name,
+            title: state.settings.shop_name || 'Cookies Pet Shop',
+            subtitle: 'TEST PRINT',
+            heading: 'PRINTER READY',
+            lines: [
+              { type: 'hr' },
+              { type: 'center', text: formatDateTime(new Date().toISOString()) },
+              { type: 'center', text: 'POS receipt printer works!' },
+              { type: 'hr' },
+            ],
+          }),
+        });
+        showToast('Test slip sent to ' + name);
+      } catch (err) { showToast(err.message, 'error'); }
+    }
+  });
+
   function syncCurrencySymbols() {
-    document.body.classList.toggle('hide-extra-fields', state.settings.show_extra_fields !== '1');
+    applyFieldConfig();
     const sym = state.settings.currency_symbol || '£';
     document.querySelectorAll('.curr-sym').forEach((el) => {
       el.textContent = sym;
@@ -179,6 +340,24 @@
     }
   }
 
+  function syncSwiperChip() {
+    const chip = $('swiperStatusChip');
+    if (!chip) return;
+    const ready = state.settings.card_swiper_enabled === '1' && state.swiperDetected;
+    chip.classList.toggle('hidden', !ready);
+    chip.textContent = '💳 Card Swiper Ready';
+  }
+
+  async function checkSwiperHardware() {
+    try {
+      const res = await api('/api/swiper-status');
+      state.swiperDetected = Boolean(res && res.detected);
+    } catch (_) {
+      state.swiperDetected = false;
+    }
+    syncSwiperChip();
+  }
+
   // --- Bootstrap & Home / Find ---
   async function loadBootstrap() {
     const data = await api('/api/bootstrap');
@@ -186,9 +365,7 @@
     state.counts = data.counts;
     syncCurrencySymbols();
     syncDemoBanner();
-
-    $('swiperStatusChip').textContent =
-      state.settings.card_swiper_enabled === '1' ? '💳 Card Swiper Ready' : '💳 Card Swiper Paused';
+    syncSwiperChip();
 
     const q = $('searchInput').value.trim();
     if (q) {
@@ -268,12 +445,12 @@
         return `
           <button type="button" class="customer-card" data-open-customer="${c.id}">
             <div>
-              <div class="cust-card-name">${displayName} ${testTag} ${customTag}</div>
+              <div class="cust-card-name" data-fd="name">${displayName} ${testTag} ${customTag}</div>
               <div class="cust-card-meta">
-                <span>📞 ${escapeHtml(c.phone || 'No phone')}</span>
-                <span class="extra-field">🏠 ${escapeHtml(c.address || 'No address')}</span>
-                <span>💳 ${escapeHtml(c.card_number || 'No card ID')}</span>
-                <span class="extra-field">📅 Since ${escapeHtml(formatDateOnly(c.created_at))}</span>
+                <span data-fd="phone">📞 ${escapeHtml(c.phone || 'No phone')}</span>
+                <span data-fd="address">🏠 ${escapeHtml(c.address || 'No address')}</span>
+                <span data-fd="card">💳 ${escapeHtml(c.card_number || 'No card ID')}</span>
+                <span data-fd="since">📅 Since ${escapeHtml(formatDateOnly(c.created_at))}</span>
               </div>
             </div>
             <div class="cust-card-balance">
@@ -396,8 +573,7 @@
                       ${
                         isDeleted
                           ? '<span class="muted" style="font-size:0.8rem; font-weight:700;">Not counted</span>'
-                          : `<button class="btn btn-soft btn-sm" type="button" data-print-tx="${tx.id}">🖨️ Receipt</button>
-                             <button class="btn btn-ghost btn-sm" type="button" data-delete-tx="${tx.id}" title="Mark transaction as DELETED">🗑️</button>`
+                          : `<button class="btn btn-ghost btn-sm" type="button" data-delete-tx="${tx.id}" title="Mark transaction as DELETED">🗑️</button>`
                       }
                     </div>
                   </td>
@@ -482,15 +658,20 @@
     if (!state.currentCustomerData) return;
     const customerId = state.currentCustomerData.customer.id;
     const mode = $('adjustBalanceMode').value;
+    const payload = {
+      amount: $('adjustBalanceAmount').value,
+      mode,
+      note: $('adjustBalanceNote').value,
+    };
+    if ($('adjustAdminPwGroup') && !$('adjustAdminPwGroup').classList.contains('hidden')) {
+      payload.admin_password = $('adjustAdminPw').value;
+    }
     try {
       const result = await api(`/api/customers/${customerId}/adjust-balance`, {
         method: 'POST',
-        body: JSON.stringify({
-          amount: $('adjustBalanceAmount').value,
-          mode,
-          note: $('adjustBalanceNote').value,
-        }),
+        body: JSON.stringify(payload),
       });
+      if ($('adjustAdminPw')) $('adjustAdminPw').value = '';
       state.currentCustomerData = result;
       renderCustomerDetail(result);
       showTxResultBanner('adjustment', result.transaction, result.customer);
@@ -575,19 +756,13 @@
     }
   }
 
-  // --- Add / Edit Customer Modal & Admin Override ---
+  // --- Add / Edit Customer Modal ---
   function openCustomerModal(customer = null) {
     const adminSessionActive = Boolean(state.adminUnlocked && state.adminToken);
-    state.overrideUnlocked = adminSessionActive;
-    state.unlockedCode = '';
     $('customerFormError').classList.add('hidden');
-    $('overrideCodeInput').value = '';
-    $('overrideCodePrompt').classList.add('hidden');
-    $('customPercentRow').classList.toggle('hidden', !adminSessionActive);
-    $('unlockOverrideBtn').classList.toggle('hidden', adminSessionActive);
     $('editCustomerDangerZone').classList.toggle('hidden', !customer || !adminSessionActive);
-
-    const defaultPct = state.settings.default_reward_percent || 5;
+    const ob = getPerms().opening_balance;
+    const showOpening = ob.a && (!ob.p || adminSessionActive);
 
     if (customer) {
       $('customerModalTitle').textContent = `Edit Customer: ${customer.name || customer.phone || '#' + customer.id}`;
@@ -602,18 +777,6 @@
       $('custFormSince').value = customer.created_at ? String(customer.created_at).slice(0, 10) : '';
       $('custFormNotes').value = customer.notes || '';
       $('openingBalanceGroup').classList.add('hidden');
-
-      if (customer.custom_reward_percent !== null && customer.custom_reward_percent !== undefined) {
-        $('custFormCustomPercent').value = customer.custom_reward_percent;
-        $('overrideStatusSub').textContent = adminSessionActive
-          ? `Admin unlocked — currently custom ${customer.custom_reward_percent}% (leave blank for Store Default).`
-          : `Currently set to custom ${customer.custom_reward_percent}%. Enter Admin password to change or reset.`;
-      } else {
-        $('custFormCustomPercent').value = '';
-        $('overrideStatusSub').textContent = adminSessionActive
-          ? `Admin unlocked — using store default (${defaultPct}%). Enter a custom % below if needed.`
-          : `Using store default (${defaultPct}%). Enter Admin password to set custom %.`;
-      }
     } else {
       $('customerModalTitle').textContent = 'Add New Customer';
       $('custFormId').value = '';
@@ -626,11 +789,7 @@
       $('custFormSince').value = formatLocalYmd(new Date());
       $('custFormNotes').value = '';
       $('custFormOpeningBalance').value = '';
-      $('custFormCustomPercent').value = '';
-      $('openingBalanceGroup').classList.remove('hidden');
-      $('overrideStatusSub').textContent = adminSessionActive
-        ? `Admin unlocked — enter a custom % below or leave blank for Store Default (${defaultPct}%).`
-        : `Using store default (${defaultPct}%). Admin password required to customize.`;
+      $('openingBalanceGroup').classList.toggle('hidden', !showOpening);
     }
 
     $('customerModal').classList.remove('hidden');
@@ -639,26 +798,6 @@
 
   function closeCustomerModal() {
     $('customerModal').classList.add('hidden');
-  }
-
-  async function verifyOverrideCode() {
-    const password = $('overrideCodeInput').value;
-    try {
-      await api('/api/verify-override-code', {
-        method: 'POST',
-        body: JSON.stringify({ password, code: password }),
-      });
-      state.overrideUnlocked = true;
-      state.unlockedCode = password;
-      $('overrideCodePrompt').classList.add('hidden');
-      $('unlockOverrideBtn').classList.add('hidden');
-      $('customPercentRow').classList.remove('hidden');
-      $('overrideStatusSub').textContent = 'Unlocked! Enter a custom % below or leave blank for Store Default.';
-      $('custFormCustomPercent').focus();
-      showToast('Custom % unlocked');
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
   }
 
   async function handleSaveCustomer(e) {
@@ -679,21 +818,15 @@
       payload.opening_balance = $('custFormOpeningBalance').value || 0;
     }
 
-    const hasFullName = $('custFormFirst').value.trim() && $('custFormLast').value.trim();
-    const hasAddress = payload.address.trim();
-    if (!payload.phone.trim() && !hasFullName && !hasAddress) {
-      $('customerFormError').textContent =
-        'Please enter at least a Telephone Number, Name, or Address.';
+    const fcfg = getFieldConfig();
+    const missing = FIELD_DEFS.filter(([k, , fid]) => fcfg[k].c && fcfg[k].r && !$(fid).value.trim()).map((d) => d[1]);
+    const anyId = payload.name || payload.phone.trim() || payload.card_number.trim();
+    if (missing.length || !anyId) {
+      $('customerFormError').textContent = missing.length
+        ? 'Please fill in: ' + missing.join(', ')
+        : 'Please enter at least a Name, Telephone or Card ID.';
       $('customerFormError').classList.remove('hidden');
       return;
-    }
-
-    if (state.overrideUnlocked) {
-      const rawPct = $('custFormCustomPercent').value.trim();
-      payload.custom_reward_percent = rawPct === '' ? null : Number(rawPct);
-      if (state.unlockedCode) {
-        payload.admin_password = state.unlockedCode;
-      }
     }
 
     try {
@@ -720,29 +853,287 @@
     }
   }
 
-  // --- 1-Page Printable Receipt ---
+  // --- 1-Click Direct POS / Till Printing ---
   async function openReceiptForTransaction(txId) {
     try {
       const data = await api(`/api/transactions/${txId}`);
       renderReceiptSheet(data);
-      $('receiptModal').classList.remove('hidden');
+      const { slip, html } = buildTillSlipPayload(data);
+      await sendSlipToPrinter(slip, html);
     } catch (err) {
       showToast(err.message, 'error');
     }
   }
 
-  function openCurrentBalanceReceipt() {
+  async function openCurrentBalanceReceipt() {
     if (!state.currentCustomerData) return;
     const { customer } = state.currentCustomerData;
-    renderReceiptSheet({
+    const payload = {
       customer,
       settings: state.settings,
       transaction: null,
-    });
-    $('receiptModal').classList.remove('hidden');
+    };
+    renderReceiptSheet(payload);
+    const { slip, html } = buildTillSlipPayload(payload);
+    await sendSlipToPrinter(slip, html);
+  }
+
+  function printHtmlViaIframe(html) {
+    let f = document.getElementById('tillPrintFrame');
+    if (f) f.remove();
+    f = document.createElement('iframe');
+    f.id = 'tillPrintFrame';
+    f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+    document.body.appendChild(f);
+    f.contentDocument.open();
+    f.contentDocument.write(html);
+    f.contentDocument.close();
+    setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); }, 200);
+  }
+
+  async function sendSlipToPrinter(slipPayload, fallbackHtml) {
+    const printer = (state.settings.receipt_printer || '').trim();
+    if (printer) {
+      try {
+        await api('/api/print-slip', {
+          method: 'POST',
+          body: JSON.stringify(slipPayload),
+        });
+        showToast('🖨️ Printed on ' + printer);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+      return;
+    }
+    printHtmlViaIframe(fallbackHtml);
+  }
+
+  function buildTillSlipPayload({ customer, transaction: t, settings }) {
+    const shop = settings.shop_name || 'Cookies Pet Shop';
+    const dtStr = formatDateTime(t ? t.created_at : new Date().toISOString());
+    const fc = getFieldConfig();
+    const lines = [{ type: 'hr' }, { type: 'text', text: dtStr }];
+    if (fc.first.d || fc.last.d) {
+      if (customer.name) lines.push({ type: 'text', text: customer.name });
+    }
+    if (fc.card.d) lines.push({ type: 'text', text: `Card: ${customer.card_number || '-'}` });
+    if (fc.phone.d) lines.push({ type: 'text', text: `Ph: ${customer.phone || '-'}` });
+    lines.push({ type: 'hr' });
+
+    const row = (a, b) => `<tr><td>${a}</td><td class="r">${b}</td></tr>`;
+    let heading = 'BALANCE CHECK';
+    let rows = '';
+    if (t && t.type === 'REDEEM') {
+      heading = 'REWARDS REDEEMED';
+      const used = Math.abs(Number(t.reward_delta_pence || 0));
+      lines.push({ type: 'kv', label: 'Previous bal', value: formatMoney(t.previous_balance_pence) });
+      lines.push({ type: 'kv_big', label: 'DISCOUNT', value: `-${formatMoney(used)}` });
+      lines.push({ type: 'kv', label: 'New balance', value: formatMoney(t.new_balance_pence) });
+      rows = row('Previous bal', formatMoney(t.previous_balance_pence)) +
+        `<tr class="big"><td>DISCOUNT</td><td class="r">-${formatMoney(used)}</td></tr>` +
+        row('New balance', formatMoney(t.new_balance_pence));
+    } else if (t) {
+      heading = t.type === 'PURCHASE' ? 'REWARDS ADDED' : 'BALANCE ADDED';
+      if (t.type === 'PURCHASE') {
+        lines.push({ type: 'kv', label: 'Purchase', value: formatMoney(t.purchase_amount_pence) });
+        lines.push({ type: 'kv', label: 'Rate', value: `${t.reward_percent_applied}%` });
+        rows += row('Purchase', formatMoney(t.purchase_amount_pence)) + row('Rate', t.reward_percent_applied + '%');
+      }
+      lines.push({ type: 'kv', label: 'Previous bal', value: formatMoney(t.previous_balance_pence) });
+      lines.push({ type: 'kv_big', label: 'ADDED', value: `+${formatMoney(t.reward_delta_pence)}` });
+      lines.push({ type: 'kv', label: 'New balance', value: formatMoney(t.new_balance_pence) });
+      rows += row('Previous bal', formatMoney(t.previous_balance_pence)) +
+        `<tr class="big"><td>ADDED</td><td class="r">+${formatMoney(t.reward_delta_pence)}</td></tr>` +
+        row('New balance', formatMoney(t.new_balance_pence));
+    } else {
+      lines.push({ type: 'kv_big', label: 'BALANCE', value: formatMoney(customer.rewards_balance_pence) });
+      rows = `<tr class="big"><td>BALANCE</td><td class="r">${formatMoney(customer.rewards_balance_pence)}</td></tr>`;
+    }
+
+    if (t && t.note) {
+      lines.push({ type: 'hr' });
+      lines.push({ type: 'text', text: t.note });
+    }
+    lines.push({ type: 'hr' });
+    lines.push({ type: 'center', text: `Ref #${t ? t.id : '-'}` });
+
+    const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+      @page { size: 72mm auto; margin: 2mm; }
+      * { margin:0; padding:0; box-sizing:border-box; }
+      body { width: 68mm; font-family: 'Courier New', monospace; font-size: 12px; color:#000; }
+      .c { text-align:center; } h1 { font-size:15px; } h2 { font-size:13px; margin:4px 0; }
+      hr { border:0; border-top:1px dashed #000; margin:5px 0; }
+      table { width:100%; border-collapse:collapse; } td { padding:1px 0; } .r { text-align:right; }
+      .big td { font-size:14px; font-weight:bold; padding:3px 0; }
+    </style></head><body>
+      <div class="c"><h1>${escapeHtml(shop)}</h1><div>TILL COPY</div><h2>${heading}</h2></div>
+      <hr><div>${escapeHtml(dtStr)}</div>
+      ${(fc.first.d || fc.last.d ? `<div>${escapeHtml(customer.name || '')}</div>` : '') + (fc.card.d ? `<div>Card: ${escapeHtml(customer.card_number || '-')}</div>` : '') + (fc.phone.d ? `<div>Ph: ${escapeHtml(customer.phone || '-')}</div>` : '')}
+      <hr><table>${rows}</table>
+      ${t && t.note ? `<hr><div>${escapeHtml(t.note)}</div>` : ''}
+      <hr><div class="c">Ref #${t ? t.id : '-'}</div><br><br>
+    </body></html>`;
+
+    return { slip: { title: shop, subtitle: 'TILL COPY', heading, lines }, html };
+  }
+
+  async function printTillReceipt() {
+    const r = state.lastReceipt;
+    if (!r) return;
+    const { slip, html } = buildTillSlipPayload(r);
+    await sendSlipToPrinter(slip, html);
+  }
+
+  // --- End of Day Balance ---
+  function formatEodLongDate(ymd) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || ''));
+    if (!m) return ymd || '';
+    const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    return dt.toLocaleDateString('en-GB', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric' });
+  }
+
+  function eodTxLabel(type) {
+    if (type === 'REDEEM') return 'Redeemed';
+    if (type === 'OPENING_BALANCE') return 'Opening';
+    if (type === 'ADJUSTMENT') return 'Adjustment';
+    return 'Added';
+  }
+
+  function eodFormatTime(iso) {
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return '';
+    return dt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function renderEodTransactions() {
+    const wrap = $('eodTxListWrap');
+    const list = $('eodTxList');
+    if (!wrap || !list) return;
+    if (!$('eodIncludeDetails') || !$('eodIncludeDetails').checked) {
+      wrap.classList.add('hidden');
+      return;
+    }
+    wrap.classList.remove('hidden');
+    const txs = (state.eodData && state.eodData.transactions) || [];
+    if (!txs.length) {
+      list.innerHTML = '<div class="muted" style="padding:12px;">No transactions on this date.</div>';
+      return;
+    }
+    list.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:0.9rem;">
+      <thead><tr style="background:#faf8f5;border-bottom:1px solid #e7dfd5;">
+        <th style="padding:6px 8px;text-align:left;">Time</th>
+        <th style="padding:6px 8px;text-align:left;">Customer</th>
+        <th style="padding:6px 8px;text-align:left;">Type</th>
+        <th style="padding:6px 8px;text-align:right;">Reward</th>
+      </tr></thead>
+      <tbody>${txs.map((t) => {
+        const cust = t.customer_name || t.customer_card || t.customer_phone || '-';
+        const delta = Number(t.reward_delta_pence || 0);
+        const amtStr = `${delta >= 0 ? '+' : '-'}${formatMoney(Math.abs(delta))}`;
+        const isRedeem = t.type === 'REDEEM';
+        return `<tr style="border-bottom:1px solid #f3ede4;${isRedeem ? 'font-weight:700;background:#fffbeb;' : ''}">
+          <td style="padding:6px 8px;white-space:nowrap;">${escapeHtml(eodFormatTime(t.created_at))}</td>
+          <td style="padding:6px 8px;">${escapeHtml(cust)}</td>
+          <td style="padding:6px 8px;">${escapeHtml(eodTxLabel(t.type))}</td>
+          <td style="padding:6px 8px;text-align:right;white-space:nowrap;">${escapeHtml(amtStr)}</td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table>`;
+  }
+
+  async function openEodModal() {
+    const todayYmd = formatLocalYmd(new Date());
+    $('eodDateInput').value = todayYmd;
+    if ($('eodIncludeDetails')) $('eodIncludeDetails').checked = false;
+    if ($('eodTxListWrap')) $('eodTxListWrap').classList.add('hidden');
+    $('eodModal').classList.remove('hidden');
+    await loadEodSummary(todayYmd);
+  }
+
+  async function loadEodSummary(dateYmd) {
+    try {
+      const data = await api(`/api/end-of-day?date=${encodeURIComponent(dateYmd)}`);
+      state.eodData = data;
+      $('eodDateDisplay').textContent = formatEodLongDate(data.date);
+      $('eodAddedVal').textContent = formatMoney(data.added_rewards_pence);
+      $('eodRedeemedVal').textContent = formatMoney(data.redeemed_rewards_pence);
+      renderEodTransactions();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  async function printEodSlip() {
+    if (!state.eodData) return;
+    const shop = state.settings.shop_name || 'Cookies Pet Shop';
+    const dStr = formatEodLongDate(state.eodData.date);
+    const addedStr = formatMoney(state.eodData.added_rewards_pence);
+    const redeemedStr = formatMoney(state.eodData.redeemed_rewards_pence);
+    const printedAt = formatDateTime(new Date().toISOString());
+    const includeDetails = Boolean($('eodIncludeDetails') && $('eodIncludeDetails').checked);
+    const txs = state.eodData.transactions || [];
+    const lines = [
+      { type: 'hr' },
+      { type: 'center', text: `Printed: ${printedAt}` },
+      { type: 'hr' },
+      { type: 'kv', label: 'Added Rewards', value: addedStr },
+      { type: 'hr' },
+      { type: 'hero', label: 'REDEEMED REWARDS', value: redeemedStr },
+      { type: 'hr' },
+    ];
+    let detailsHtml = '';
+    if (includeDetails) {
+      lines.push({ type: 'center', text: `TRANSACTIONS (${txs.length})` });
+      if (!txs.length) {
+        lines.push({ type: 'center', text: 'None on this date' });
+        detailsHtml = `<div class="c" style="margin:6px 0;">TRANSACTIONS (0)<br>None on this date</div><hr>`;
+      } else {
+        const txHtmlRows = [];
+        txs.forEach((t) => {
+          const tm = eodFormatTime(t.created_at);
+          const who = String(t.customer_name || t.customer_card || t.customer_phone || '-').slice(0, 14);
+          const tag = t.type === 'REDEEM' ? 'REDEEM ' : '';
+          const delta = Number(t.reward_delta_pence || 0);
+          const val = `${delta >= 0 ? '+' : '-'}${formatMoney(Math.abs(delta))}`;
+          lines.push({ type: 'kv', label: `${tm} ${tag}${who}`, value: val });
+          txHtmlRows.push(`<tr${t.type === 'REDEEM' ? ' style="font-weight:bold;"' : ''}><td>${escapeHtml(`${tm} ${eodTxLabel(t.type)}: ${who}`)}</td><td class="r">${escapeHtml(val)}</td></tr>`);
+        });
+        detailsHtml = `<div class="c" style="font-weight:bold;margin:4px 0;">TRANSACTIONS (${txs.length})</div><table>${txHtmlRows.join('')}</table><hr>`;
+      }
+      lines.push({ type: 'hr' });
+    }
+    const slip = {
+      title: shop,
+      subtitle: 'END OF DAY BALANCE',
+      heading: dStr,
+      lines,
+    };
+    const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+      @page { size: 72mm auto; margin: 2mm; }
+      * { margin:0; padding:0; box-sizing:border-box; }
+      body { width: 68mm; font-family: 'Courier New', monospace; font-size: 12px; color:#000; }
+      .c { text-align:center; } h1 { font-size:15px; } h2 { font-size:13px; margin:4px 0; }
+      hr { border:0; border-top:1px dashed #000; margin:6px 0; }
+      table { width:100%; border-collapse:collapse; } .r { text-align:right; }
+      .big td { font-size:16px; font-weight:900; padding:6px 0; }
+    </style></head><body>
+      <div class="c"><h1>${escapeHtml(shop)}</h1><div>END OF DAY BALANCE</div><h2>${escapeHtml(dStr)}</h2></div>
+      <hr><div class="c">Printed: ${escapeHtml(printedAt)}</div>
+      <hr><table>
+        <tr><td>Added Rewards</td><td class="r">${escapeHtml(addedStr)}</td></tr>
+      </table>
+      <hr>
+      <div class="c" style="padding:6px 0;">
+        <div style="font-size:14px;font-weight:900;">REDEEMED REWARDS</div>
+        <div style="font-size:34px;font-weight:900;line-height:1.1;margin-top:2px;">${escapeHtml(redeemedStr)}</div>
+      </div>
+      <hr>${detailsHtml}<br><br>
+    </body></html>`;
+    await sendSlipToPrinter(slip, html);
   }
 
   function renderReceiptSheet({ customer, transaction, settings }) {
+    state.lastReceipt = { customer, transaction, settings };
     const shopName = escapeHtml(settings.shop_name || 'Cookies Pet Shop');
     const nowStr = formatDateTime(transaction ? transaction.created_at : new Date().toISOString());
 
@@ -1132,8 +1523,12 @@
     document.querySelectorAll('.admin-unlocked-pill').forEach((el) => {
       el.classList.toggle('hidden', !unlocked);
     });
+    document.querySelectorAll('.admin-only-row').forEach((el) => {
+      el.classList.toggle('hidden', !unlocked);
+    });
 
     syncExportLinks();
+    applyFieldConfig();
   }
 
   async function handleAdminLogin(e) {
@@ -1261,8 +1656,9 @@
     $('settingEmailTo').value = state.settings.default_email_to || '';
     $('backupEmailToInput').value = state.settings.default_email_to || '';
     $('settingSwiperEnabled').checked = state.settings.card_swiper_enabled === '1';
-    $('settingShowExtraFields').checked = state.settings.show_extra_fields === '1';
-    $('settingDeleteTxRequiresAdmin').checked = state.settings.delete_tx_requires_admin !== '0';
+    renderFieldConfigTable();
+    renderPermTable();
+    loadPrinters();
 
     updateBackupStatusText();
     syncExportLinks();
@@ -1363,6 +1759,7 @@
     $('exportFromDate').value = from;
     $('exportToDate').value = to;
     syncExportLinks();
+    applyFieldConfig();
   }
 
   function syncExportLinks() {
@@ -1437,8 +1834,9 @@
         body: JSON.stringify({
           currency_symbol: $('settingCurrency').value,
           shop_name: $('settingShopName').value,
-          delete_tx_requires_admin: $('settingDeleteTxRequiresAdmin').checked ? '1' : '0',
-          show_extra_fields: $('settingShowExtraFields').checked ? '1' : '0',
+          permissions: JSON.stringify(readPermTable()),
+          delete_tx_requires_admin: readPermTable().delete_tx.p ? '1' : '0',
+          field_config: JSON.stringify(readFieldConfigTable()),
         }),
       });
       state.settings = data.settings;
@@ -1649,6 +2047,8 @@
       const cardId = cleanCardSwipe(swipeBuf);
       swipeBuf = '';
       if (cardId) {
+        state.swiperDetected = true;
+        syncSwiperChip();
         $('searchInput').value = cardId;
         switchView('home');
         refreshCustomers(cardId);
@@ -1695,11 +2095,6 @@
         openCustomer(Number(openBtn.dataset.openCustomer));
         return;
       }
-      const printTxBtn = e.target.closest('[data-print-tx]');
-      if (printTxBtn) {
-        openReceiptForTransaction(Number(printTxBtn.dataset.printTx));
-        return;
-      }
       const deleteTxBtn = e.target.closest('[data-delete-tx]');
       if (deleteTxBtn) {
         openDeleteTxModal(Number(deleteTxBtn.dataset.deleteTx));
@@ -1718,7 +2113,6 @@
         openCustomerModal(state.currentCustomerData.customer);
       }
     });
-    $('printBalanceReceiptBtn').addEventListener('click', openCurrentBalanceReceipt);
 
     $('purchaseAmountInput').addEventListener('input', updatePurchasePreview);
     $('redeemAmountInput').addEventListener('input', updateRedeemPreview);
@@ -1740,9 +2134,6 @@
     $('txResultDismissBtn').addEventListener('click', () => {
       $('txResultBanner').classList.add('hidden');
     });
-    $('justRedeemedPrintBtn').addEventListener('click', () => {
-      if (state.lastReceiptTxId) openReceiptForTransaction(state.lastReceiptTxId);
-    });
     $('justRedeemedDismissBtn').addEventListener('click', () => {
       $('justRedeemedCard').classList.add('hidden');
     });
@@ -1751,17 +2142,6 @@
     $('closeCustomerModalBtn').addEventListener('click', closeCustomerModal);
     $('cancelCustomerModalBtn').addEventListener('click', closeCustomerModal);
     $('customerForm').addEventListener('submit', handleSaveCustomer);
-    $('unlockOverrideBtn').addEventListener('click', () => {
-      $('overrideCodePrompt').classList.remove('hidden');
-      $('overrideCodeInput').focus();
-    });
-    $('verifyOverrideBtn').addEventListener('click', verifyOverrideCode);
-    $('overrideCodeInput').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        verifyOverrideCode();
-      }
-    });
 
     // Unified Analysis date range controls
     $('applyDateRangeBtn').addEventListener('click', () => {
@@ -1840,14 +2220,18 @@
         body: JSON.stringify({ card_swiper_enabled: e.target.checked ? '1' : '0' }),
       });
       state.settings = data.settings;
-      $('swiperStatusChip').textContent =
-        state.settings.card_swiper_enabled === '1' ? '💳 Card Swiper Ready' : '💳 Card Swiper Paused';
+      if (e.target.checked) await checkSwiperHardware();
+      else syncSwiperChip();
       showToast('Card swiper setting updated');
     });
 
     $('swiperTestInput').addEventListener('input', (e) => {
       const raw = e.target.value;
       const cleaned = cleanCardSwipe(raw);
+      if (cleaned.length >= 3 && state.settings.card_swiper_enabled === '1') {
+        state.swiperDetected = true;
+        syncSwiperChip();
+      }
       $('swiperTestOutput').innerHTML = `Raw: <code>${escapeHtml(raw)}</code><br/>Cleaned Card ID: <strong>${escapeHtml(cleaned || '—')}</strong>`;
     });
 
@@ -1882,7 +2266,22 @@
 
     // Receipt Modal
     $('closeReceiptModalBtn').addEventListener('click', () => $('receiptModal').classList.add('hidden'));
-    $('printNowBtn').addEventListener('click', () => window.print());
+    $('printNowBtn').addEventListener('click', printTillReceipt);
+
+    // End of Day Modal
+    $('openEodBtn').addEventListener('click', openEodModal);
+    $('closeEodModalBtn').addEventListener('click', () => $('eodModal').classList.add('hidden'));
+    $('doneEodBtn').addEventListener('click', () => $('eodModal').classList.add('hidden'));
+    $('eodDateInput').addEventListener('change', (e) => {
+      if (e.target.value) loadEodSummary(e.target.value);
+    });
+    $('eodIncludeDetails').addEventListener('change', renderEodTransactions);
+    $('eodTodayBtn').addEventListener('click', () => {
+      const todayYmd = formatLocalYmd(new Date());
+      $('eodDateInput').value = todayYmd;
+      loadEodSummary(todayYmd);
+    });
+    $('printEodBtn').addEventListener('click', printEodSlip);
   }
 
   function openDeleteTxModal(txId) {
@@ -1968,5 +2367,6 @@
   }
 
   initEvents();
+  checkSwiperHardware();
   loadBootstrap().catch((err) => showToast(err.message, 'error'));
 })();

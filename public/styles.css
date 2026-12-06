@@ -1895,3 +1895,56 @@ body.hide-extra-fields .extra-field { display: none !important; }
     break-inside: avoid;
   }
 }
+
+/* Compact Rewards Configuration Table */
+.cfg-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+  margin-bottom: 10px;
+}
+.cfg-table th,
+.cfg-table td {
+  border: 1px solid #e7dfd5;
+  padding: 7px 10px;
+  vertical-align: middle;
+}
+.cfg-table th {
+  width: 210px;
+  text-align: left;
+  background: #faf6ef;
+  font-weight: 700;
+  color: #3f2e21;
+}
+.cfg-subhead td {
+  background: #f1e8da;
+  font-weight: 800;
+  font-size: 0.82rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #5b4432;
+  padding: 6px 10px;
+}
+.cfg-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.cfg-table .input-md,
+.cfg-table .input-lg {
+  padding: 6px 10px;
+  font-size: 0.92rem;
+  min-height: 36px;
+}
+.cfg-radio-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+.cfg-save-row td {
+  background: #faf6ef;
+  text-align: right;
+}

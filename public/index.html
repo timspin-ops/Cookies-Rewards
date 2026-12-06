@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Cookies Reward Center</title>
   <link rel="icon" type="image/png" href="/assets/cookies-logo-dog.png" />
-  <link rel="stylesheet" href="/styles.css?v=14" />
+  <link rel="stylesheet" href="/styles.css?v=15" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -31,6 +31,9 @@
           </button>
           <button class="nav-btn" data-view="analysis" type="button">
             <span class="nav-ico">📊</span><span>Report</span>
+          </button>
+          <button class="nav-btn" id="openEodBtn" type="button">
+            <span class="nav-ico">🧾</span><span>End of Day</span>
           </button>
           <button class="nav-btn" data-view="setup" type="button">
             <span class="nav-ico">⚙️</span><span>Setup</span>
@@ -73,7 +76,7 @@
                   <span class="eyebrow">Look Up Account</span>
                   <h1>FIND Customer</h1>
                 </div>
-                <span class="swiper-hint" id="swiperStatusChip">💳 Card Swiper Ready</span>
+                <span class="swiper-hint hidden" id="swiperStatusChip">💳 Card Swiper Ready</span>
               </div>
               <div class="search-row">
                 <input
@@ -132,8 +135,7 @@
         <div class="breadcrumb-row">
           <button id="backToFindBtn" class="btn btn-ghost" type="button">← Back to Find</button>
           <div class="breadcrumb-actions">
-            <button id="editCustomerBtn" class="btn btn-soft" type="button">✏️ Edit Customer / %</button>
-            <button id="printBalanceReceiptBtn" class="btn btn-soft" type="button">🖨️ Print Balance Receipt</button>
+            <button id="editCustomerBtn" class="btn btn-soft" type="button">✏️ Edit Customer</button>
           </div>
         </div>
 
@@ -163,7 +165,6 @@
                 </div>
                 <div id="justRedeemedAmount" class="just-redeemed-amount">£0.00</div>
                 <div id="justRedeemedTime" class="just-redeemed-time">Take discount to till</div>
-                <button id="justRedeemedPrintBtn" class="btn btn-primary btn-sm" type="button">🖨️ Print Receipt</button>
               </div>
 
               <div class="balance-display-box">
@@ -190,7 +191,7 @@
           </div>
           <div class="tx-result-actions">
             <button id="txResultPrintBtn" class="btn btn-primary btn-lg" type="button">
-              🖨️ Print 1-Page Receipt
+              🖨️ Print Till Receipt
             </button>
             <button id="txResultDismissBtn" class="btn btn-ghost" type="button">Dismiss</button>
           </div>
@@ -310,6 +311,10 @@
             <div class="form-group">
               <label for="adjustBalanceNote">Reason (optional)</label>
               <input id="adjustBalanceNote" class="input-md" type="text" placeholder="e.g. Transfer correction" />
+            </div>
+            <div id="adjustAdminPwGroup" class="form-group hidden">
+              <label for="adjustAdminPw">Admin Password (required)</label>
+              <input id="adjustAdminPw" class="input-md" type="password" placeholder="Enter Admin password" autocomplete="off" />
             </div>
             <button class="btn btn-danger btn-xl btn-block" type="submit">UPDATE BALANCE</button>
             </form>
@@ -487,93 +492,120 @@
             </div>
           </div>
 
-          <!-- 1. Store & Default Reward % Settings (Admin Locked: heading only until unlocked) -->
-          <details id="storeSettingsAccordion" class="card setup-accordion admin-section admin-locked">
+          <!-- 1. Rewards Configuration (Non-Admin rows always visible; Admin rows shown when unlocked) -->
+          <details id="storeSettingsAccordion" class="card setup-accordion" open>
             <summary class="accordion-summary">
               <div class="accordion-title-group">
-                <span class="accordion-icon">🏪</span>
+                <span class="accordion-icon">⚙️</span>
                 <div>
-                  <h2>Store &amp; Default Reward %</h2>
-                  <p class="accordion-sub">Change default reward %, currency, or shop name (new purchases or all historical records)</p>
+                  <h2>Rewards Configuration</h2>
+                  <p class="accordion-sub">Printer, card swiper, demo cleanup &amp; Admin settings</p>
                 </div>
               </div>
               <div class="accordion-right">
-                <span class="badge badge-test admin-lock-pill">🔒 Admin Locked</span>
+                <span class="badge badge-test admin-lock-pill">🔒 More options when Admin unlocked</span>
                 <span class="accordion-chevron" aria-hidden="true">▾</span>
               </div>
             </summary>
 
-            <form id="settingsForm" class="accordion-body">
-              <p class="card-desc">
-                Sets the default reward % given on purchases (individual customer % can still be customized using the Admin password).
-              </p>
-              <div class="form-row-3">
-                <div class="form-group">
-                  <label for="settingDefaultPercent">Default Reward %</label>
-                  <input id="settingDefaultPercent" class="input-lg" type="number" step="0.1" min="0" max="100" required />
-                </div>
-                <div class="form-group">
-                  <label for="settingCurrency">Currency Symbol</label>
-                  <select id="settingCurrency" class="input-lg">
-                    <option value="£">£ (GBP)</option>
-                    <option value="$">$ (USD)</option>
-                    <option value="€">€ (EUR)</option>
-                  </select>
-                </div>
-                <div class="form-group">
-                  <label for="settingShopName">Shop Name</label>
-                  <input id="settingShopName" class="input-lg" type="text" required />
-                </div>
-              </div>
+            <div class="accordion-body" style="padding-top:10px;">
+              <form id="settingsForm">
+                <table class="cfg-table">
+                  <tbody>
+                    <tr class="cfg-subhead"><td colspan="2">General &amp; Hardware</td></tr>
+                    <tr>
+                      <th>Receipt Printer</th>
+                      <td>
+                        <div class="cfg-inline">
+                          <select id="settingPrinter" class="input-md" style="flex:1;min-width:200px;"><option value="">Browser Print Dialog (ask each time)</option></select>
+                          <button id="setPrinterBtn" class="btn btn-primary btn-sm" type="button">Use This Printer</button>
+                          <button id="testPrinterBtn" class="btn btn-soft btn-sm" type="button">🧪 Test Print</button>
+                        </div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th>Card Swiper</th>
+                      <td>
+                        <div class="cfg-inline">
+                          <label class="cfg-radio-inline" for="settingSwiperEnabled">
+                            <input id="settingSwiperEnabled" type="checkbox" />
+                            <strong>Enable card-swipe lookup</strong>
+                          </label>
+                          <input id="swiperTestInput" class="input-md" type="text" placeholder="Test swipe here..." style="width:170px;" />
+                          <span id="swiperTestOutput" class="muted" style="font-size:0.84rem;">Cleaned Card ID appears here</span>
+                        </div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th>Demo / Test Data <span id="setupTestPill" class="rate-pill" style="margin-left:4px;">0 Test</span></th>
+                      <td>
+                        <div class="cfg-inline" style="justify-content:space-between;">
+                          <span>Test: <strong id="setupTestCount">0</strong> • Real: <strong id="setupRealCount">0</strong></span>
+                          <div class="cfg-inline">
+                            <button id="setupDeleteTestBtn" class="btn btn-danger btn-sm" type="button">🗑️ DELETE TEST CUSTOMERS</button>
+                            <button id="setupReseedBtn" class="btn btn-ghost btn-sm" type="button">↻ Re-seed 7,000 Test</button>
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
 
-              <div class="percent-scope-box">
-                <strong>When changing Default Reward %, apply to:</strong>
-                <div class="scope-radio-list">
-                  <label class="scope-radio-item">
-                    <input type="radio" name="defaultPercentScope" value="future" checked />
-                    <span>
-                      <strong>New purchases only (Recommended)</strong>
-                      <small class="muted"> — Keeps all historical records and existing customer balances as they were.</small>
-                    </span>
-                  </label>
-                  <label class="scope-radio-item">
-                    <input type="radio" name="defaultPercentScope" value="all" />
-                    <span>
-                      <strong>ALL historical records &amp; balances</strong>
-                      <small class="muted"> — Recalculates past store-rate purchases and balances (custom-% customers stay unchanged).</small>
-                    </span>
-                  </label>
-                </div>
-              </div>
+                    <tr class="cfg-subhead admin-only-row hidden"><td colspan="2">🔓 Admin Configuration</td></tr>
+                    <tr class="admin-only-row hidden">
+                      <th>Default Reward %</th>
+                      <td>
+                        <div class="cfg-inline">
+                          <input id="settingDefaultPercent" class="input-md" type="number" step="0.1" min="0" max="100" style="width:90px;" required />
+                          <label class="cfg-radio-inline"><input type="radio" name="defaultPercentScope" value="future" checked /> New purchases only</label>
+                          <label class="cfg-radio-inline"><input type="radio" name="defaultPercentScope" value="all" /> ALL historical records</label>
+                        </div>
+                      </td>
+                    </tr>
+                    <tr class="admin-only-row hidden">
+                      <th>Currency &amp; Shop Name</th>
+                      <td>
+                        <div class="cfg-inline">
+                          <select id="settingCurrency" class="input-md" style="width:120px;">
+                            <option value="£">£ (GBP)</option>
+                            <option value="$">$ (USD)</option>
+                            <option value="€">€ (EUR)</option>
+                          </select>
+                          <input id="settingShopName" class="input-md" type="text" style="flex:1;min-width:180px;" required />
+                        </div>
+                      </td>
+                    </tr>
+                    <tr class="admin-only-row hidden">
+                      <th>Staff Permissions<div class="muted" style="font-weight:400;font-size:0.78rem;">Allowed / Needs Admin Password</div></th>
+                      <td><div id="permTable"></div></td>
+                    </tr>
+                    <tr class="admin-only-row hidden">
+                      <th>Customer Fields<div class="muted" style="font-weight:400;font-size:0.78rem;">Collect / Display / Required</div></th>
+                      <td><div id="fieldConfigTable"></div></td>
+                    </tr>
+                    <tr class="cfg-save-row admin-only-row hidden">
+                      <td colspan="2"><button class="btn btn-primary btn-md" type="submit">💾 Save Rewards Configuration</button></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </form>
 
-              <div class="percent-scope-box" style="margin-top: 14px;">
-                <strong>Transaction Deletion Security:</strong>
-                <div class="scope-radio-list">
-                  <label class="scope-radio-item" for="settingDeleteTxRequiresAdmin">
-                    <input id="settingDeleteTxRequiresAdmin" type="checkbox" checked />
-                    <span>
-                      <strong>Require Admin password to delete a transaction</strong>
-                      <small class="muted"> — When unticked, staff can delete a mistakenly entered transaction without entering the Admin password. Deleted rows remain visible marked <strong>DELETED</strong> and are excluded from balances &amp; reports.</small>
-                    </span>
-                  </label>
-                </div>
-              </div>
-
-              <div class="percent-scope-box" style="margin-top: 14px;">
-                <strong>Customer Fields:</strong>
-                <div class="scope-radio-list">
-                  <label class="scope-radio-item" for="settingShowExtraFields">
-                    <input id="settingShowExtraFields" type="checkbox" />
-                    <span>
-                      <strong>Show extra customer fields</strong>
-                      <small class="muted"> — Address, Customer Since and Notes. When unticked, only First Name, Last Name, Phone and Card ID are shown.</small>
-                    </span>
-                  </label>
-                </div>
-              </div>
-
-              <button class="btn btn-primary btn-lg" type="submit">Save Store Settings</button>
-            </form>
+              <form id="changePasswordForm" class="admin-only-row hidden">
+                <table class="cfg-table" style="margin-bottom:0;">
+                  <tbody>
+                    <tr>
+                      <th>Admin Password</th>
+                      <td>
+                        <div class="cfg-inline">
+                          <input id="adminCurrentPw" class="input-md" type="password" placeholder="Current password" style="width:150px;" required />
+                          <input id="adminNewPw" class="input-md" type="password" minlength="4" placeholder="New password" style="width:150px;" required />
+                          <input id="adminConfirmPw" class="input-md" type="password" minlength="4" placeholder="Confirm new" style="width:150px;" required />
+                          <button class="btn btn-soft btn-sm" type="submit">Update Password</button>
+                        </div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </form>
+            </div>
           </details>
 
           <!-- 2. BACK UP YOUR DATA (Admin Locked: heading only until unlocked) -->
@@ -777,112 +809,6 @@
             </div>
           </details>
 
-          <!-- 4. Local Card Swiper (Initially collapsed) -->
-          <details class="card setup-accordion">
-            <summary class="accordion-summary">
-              <div class="accordion-title-group">
-                <span class="accordion-icon">💳</span>
-                <div>
-                  <h2>Local Card Swiper Setup</h2>
-                  <p class="accordion-sub">Test or toggle USB loyalty card swipe lookup</p>
-                </div>
-              </div>
-              <div class="accordion-right">
-                <span class="accordion-chevron" aria-hidden="true">▾</span>
-              </div>
-            </summary>
-
-            <div class="accordion-body">
-              <p class="card-desc">
-                Standard USB magnetic/barcode card readers act like a local keyboard and work 100% offline.
-              </p>
-              <label class="checkbox-card">
-                <input id="settingSwiperEnabled" type="checkbox" checked />
-                <span>Enable instant card-swipe lookup on Find screen</span>
-              </label>
-              <div class="form-group" style="margin-top:12px;">
-                <label for="swiperTestInput">Swipe Test Box (click here and swipe a card)</label>
-                <input id="swiperTestInput" class="input-md" type="text" placeholder="Waiting for swipe or card ID..." />
-              </div>
-              <div id="swiperTestOutput" class="backup-status-box">
-                Cleaned Card ID will appear here (automatically strips magnetic stripe % / ; / ? characters).
-              </div>
-            </div>
-          </details>
-
-          <!-- 5. Change Admin Password (Admin Locked: heading only until unlocked) -->
-          <details id="changePasswordAccordion" class="card setup-accordion admin-section admin-locked">
-            <summary class="accordion-summary">
-              <div class="accordion-title-group">
-                <span class="accordion-icon">🔑</span>
-                <div>
-                  <h2>Change Admin Password</h2>
-                  <p class="accordion-sub">Update the password used to unlock Admin tools</p>
-                </div>
-              </div>
-              <div class="accordion-right">
-                <span class="badge badge-test admin-lock-pill">🔒 Admin Locked</span>
-                <span class="accordion-chevron" aria-hidden="true">▾</span>
-              </div>
-            </summary>
-
-            <form id="changePasswordForm" class="accordion-body">
-              <div class="form-row-3">
-                <div class="form-group">
-                  <label for="adminCurrentPw">Current Admin Password</label>
-                  <input id="adminCurrentPw" class="input-md" type="password" required />
-                </div>
-                <div class="form-group">
-                  <label for="adminNewPw">New Admin Password</label>
-                  <input id="adminNewPw" class="input-md" type="password" minlength="4" required />
-                </div>
-                <div class="form-group">
-                  <label for="adminConfirmPw">Confirm New Password</label>
-                  <input id="adminConfirmPw" class="input-md" type="password" minlength="4" required />
-                </div>
-              </div>
-              <button class="btn btn-primary btn-lg" type="submit">Update Admin Password</button>
-            </form>
-          </details>
-
-          <!-- 6. Demo / Test Data Management (Initially collapsed) -->
-          <details class="card setup-accordion">
-            <summary class="accordion-summary">
-              <div class="accordion-title-group">
-                <span class="accordion-icon">🧪</span>
-                <div>
-                  <h2>Demo / Test Customers</h2>
-                  <p class="accordion-sub">Remove sample demo customers when you are ready to go live</p>
-                </div>
-              </div>
-              <div class="accordion-right">
-                <span id="setupTestPill" class="rate-pill">7,000 Test</span>
-                <span class="accordion-chevron" aria-hidden="true">▾</span>
-              </div>
-            </summary>
-
-            <div class="accordion-body">
-              <p class="card-desc">
-                This app comes pre-populated with 7,000 sample customers and 10 years of demo history for testing. Real customers you add are kept completely separate and are never deleted when clearing test data.
-              </p>
-              <div class="test-data-bar">
-                <div class="test-counts">
-                  <span>Test Customers: <strong id="setupTestCount">0</strong></span>
-                  <span>•</span>
-                  <span>Real Customers: <strong id="setupRealCount">0</strong></span>
-                </div>
-                <div class="btn-row-wrap">
-                  <button id="setupDeleteTestBtn" class="btn btn-danger btn-lg" type="button">
-                    🗑️ DELETE TEST CUSTOMERS
-                  </button>
-                  <button id="setupReseedBtn" class="btn btn-ghost" type="button">
-                    ↻ Re-seed 7,000 Test Customers
-                  </button>
-                </div>
-              </div>
-            </div>
-          </details>
-
           <!-- 6. Tribute Card: Inspired by Cookie -->
           <div class="card setup-card cookie-tribute-card">
             <div class="cookie-tribute-inner">
@@ -959,29 +885,6 @@
             <span class="field-sub">Use this to transfer rewards from your old system.</span>
           </div>
 
-          <!-- Override-Protected Individual Custom % -->
-          <div class="override-box">
-            <div class="override-head">
-              <div>
-                <strong>Individual Customer Reward %</strong>
-                <div class="field-sub" id="overrideStatusSub">Using store default (5%). Admin password required to customize.</div>
-              </div>
-              <button id="unlockOverrideBtn" class="btn btn-soft btn-sm" type="button">
-                🔒 Unlock Custom %
-              </button>
-            </div>
-
-            <div id="overrideCodePrompt" class="override-code-row hidden">
-              <input id="overrideCodeInput" class="input-md" type="password" placeholder="Enter Admin password" autocomplete="off" />
-              <button id="verifyOverrideBtn" class="btn btn-primary btn-sm" type="button">Unlock</button>
-            </div>
-
-            <div id="customPercentRow" class="override-value-row hidden">
-              <label for="custFormCustomPercent">Custom Reward % (leave blank to use Store Default):</label>
-              <input id="custFormCustomPercent" class="input-md" type="number" step="0.1" min="0" max="100" placeholder="e.g. 7.5" />
-            </div>
-          </div>
-
           <div id="customerFormError" class="form-error hidden"></div>
 
           <div id="editCustomerDangerZone" class="edit-customer-danger-zone hidden">
@@ -1048,7 +951,7 @@
         <div id="redeemModalTime" class="muted" style="font-size:0.88rem; margin-bottom:18px;"></div>
         <div class="redeem-modal-actions">
           <button id="redeemModalPrintBtn" class="btn btn-primary btn-xl btn-block" type="button">
-            🖨️ Print 1-Page Receipt
+            🖨️ Print Till Receipt
           </button>
           <button id="redeemModalDoneBtn" class="btn btn-teal btn-lg btn-block" type="button">
             Done
@@ -1086,7 +989,7 @@
         <div class="modal-header no-print">
           <h2>1-Page Printable Receipt</h2>
           <div class="btn-row-wrap">
-            <button id="printNowBtn" class="btn btn-primary" type="button">🖨️ Print Receipt (1 Page)</button>
+            <button id="printNowBtn" class="btn btn-primary" type="button">🖨️ Print Till Receipt</button>
             <button id="closeReceiptModalBtn" class="btn btn-ghost btn-sm" type="button">✕</button>
           </div>
         </div>
@@ -1096,8 +999,60 @@
         </div>
       </div>
     </div>
+
+    <!-- MODAL: END OF DAY BALANCE -->
+    <div id="eodModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card" style="max-width:560px;">
+        <div class="modal-header">
+          <div>
+            <h2>End of Day Balance</h2>
+            <p class="muted" style="margin:2px 0 0;">Simple daily till summary — no transaction clutter.</p>
+          </div>
+          <button id="closeEodModalBtn" class="btn btn-ghost btn-sm" type="button">✕</button>
+        </div>
+        <div class="modal-body" style="padding:18px 22px 22px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;padding:12px 14px;background:#faf8f5;border:1px solid #e7dfd5;border-radius:12px;">
+            <div>
+              <div style="font-size:0.85rem;color:#6b7280;font-weight:600;">Date</div>
+              <div id="eodDateDisplay" style="font-size:1.35rem;font-weight:800;">Today</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input id="eodDateInput" class="input-md" type="date" />
+              <button id="eodTodayBtn" class="btn btn-soft btn-sm" type="button">Today</button>
+            </div>
+          </div>
+
+          <div style="margin-bottom:16px;">
+            <div style="padding:22px 18px;border-radius:16px;background:#fef3c7;border:3px solid #d97706;text-align:center;margin-bottom:10px;">
+              <div style="font-size:1.15rem;font-weight:900;letter-spacing:0.05em;color:#92400e;margin-bottom:4px;">REDEEMED REWARDS</div>
+              <div id="eodRedeemedVal" style="font-size:4.2rem;line-height:1.05;font-weight:900;color:#92400e;">£0.00</div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-radius:10px;background:#f0fdf4;border:1px solid #bbf7d0;">
+              <span style="font-size:0.95rem;font-weight:600;color:#166534;">Added Rewards</span>
+              <span id="eodAddedVal" style="font-size:1.35rem;font-weight:700;color:#166534;">£0.00</span>
+            </div>
+          </div>
+
+          <div style="margin-bottom:14px;">
+            <label class="scope-radio-item" for="eodIncludeDetails" style="padding:10px 12px;">
+              <input id="eodIncludeDetails" type="checkbox" />
+              <span><strong>Include transaction details</strong> <small class="muted">(on screen &amp; printout)</small></span>
+            </label>
+          </div>
+
+          <div id="eodTxListWrap" class="hidden" style="max-height:240px;overflow-y:auto;margin-bottom:16px;border:1px solid #e7dfd5;border-radius:10px;">
+            <div id="eodTxList"></div>
+          </div>
+
+          <div style="display:flex;gap:10px;align-items:center;">
+            <button id="printEodBtn" class="btn btn-primary btn-xl" type="button" style="flex:1;">🖨️ Print End of Day Balance</button>
+            <button id="doneEodBtn" class="btn btn-soft btn-lg" type="button">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 
-  <script src="/app.js?v=16"></script>
+  <script src="/app.js?v=26"></script>
 </body>
 </html>

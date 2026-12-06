@@ -26,4 +26,14 @@ If isRunning <> 0 Then
   End If
 End If
 
-shell.Run "http://127.0.0.1:3456", 1, False
+appUrl = "http://127.0.0.1:3456"
+edgeExe = ""
+For Each p In Array(shell.ExpandEnvironmentStrings("%ProgramFiles(x86)%") & "\Microsoft\Edge\Application\msedge.exe", shell.ExpandEnvironmentStrings("%ProgramFiles%") & "\Microsoft\Edge\Application\msedge.exe")
+  If edgeExe = "" And fso.FileExists(p) Then edgeExe = p
+Next
+If edgeExe <> "" Then
+  profileDir = shell.ExpandEnvironmentStrings("%LOCALAPPDATA%") & "\CookiesRewardCenter\browser"
+  shell.Run """" & edgeExe & """ --app=" & appUrl & " --kiosk-printing --no-first-run --user-data-dir=""" & profileDir & """", 1, False
+Else
+  shell.Run appUrl, 1, False
+End If

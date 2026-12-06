@@ -2,6 +2,33 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const os = require('node:os');
+const { execFile } = require('node:child_process');
+function runPs(cmd) {
+  return new Promise((resolve, reject) => {
+    execFile('powershell.exe', ['-NoProfile', '-Command', cmd], { windowsHide: true }, (err, out) => (err ? reject(err) : resolve(out)));
+  });
+}
+function runPrintSlip(payload) {
+  return new Promise((resolve, reject) => {
+    const tmpPath = path.join(os.tmpdir(), `cookies-slip-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
+    fs.writeFileSync(tmpPath, JSON.stringify(payload), 'utf8');
+    const scriptPath = path.join(__dirname, 'lib', 'print-slip.ps1');
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', scriptPath, tmpPath],
+      { windowsHide: true, timeout: 15000 },
+      (err, _stdout, stderr) => {
+        try { fs.unlinkSync(tmpPath); } catch (_) { /* ignore */ }
+        if (err) {
+          const msg = String(stderr || err.message || 'Printer error').trim();
+          return reject(new AppError(`Could not print: ${msg}`, 500));
+        }
+        resolve();
+      }
+    );
+  });
+}
 const {
   AppError,
   initDatabase,
@@ -24,6 +51,7 @@ const {
   deleteTransaction,
   deleteTestCustomers,
   getCounts,
+  getEndOfDaySummary,
   getAnalysis,
   getAllCustomersForExport,
   getAllTransactionsForExport,
@@ -135,6 +163,22 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
     return true;
   }
 
+  function getParsedPermissions(settings) {
+    const def = {
+      edit_percent: { a: 0, p: 1 },
+      delete_tx: { a: 1, p: settings.delete_tx_requires_admin === '0' ? 0 : 1 },
+      update_balance: { a: 1, p: 0 },
+      opening_balance: { a: 1, p: 0 },
+    };
+    try {
+      const saved = JSON.parse(settings.permissions || '{}') || {};
+      for (const k of Object.keys(def)) {
+        if (saved[k]) def[k] = { ...def[k], ...saved[k] };
+      }
+    } catch (_) { /* ignore */ }
+    return def;
+  }
+
   const server = http.createServer(async (req, res) => {
     try {
       const urlObj = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`);
@@ -232,6 +276,21 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
         if (adjustMatch && method === 'POST') {
           const id = Number(adjustMatch[1]);
           const body = await readJsonBody(req);
+          const currentSettings = getSettings(db);
+          const pm = getParsedPermissions(currentSettings).update_balance;
+          if (!pm.a) {
+            return sendJson(res, 403, { error: 'Updating balances is turned off in Setup.' });
+          }
+          if (pm.p) {
+            const tokenOk = isAdminAuthorized(req, urlObj);
+            const pwOk = body.admin_password && verifyAdminPassword(db, String(body.admin_password));
+            if (!tokenOk && !pwOk) {
+              return sendJson(res, 401, {
+                error: 'Admin password required to update a customer balance.',
+                requires_admin: true,
+              });
+            }
+          }
           return sendJson(res, 201, adjustBalance(db, id, body));
         }
 
@@ -251,7 +310,11 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
           const txId = Number((txDeleteMatch || txMatch)[1]);
           const body = await readJsonBody(req);
           const currentSettings = getSettings(db);
-          if (currentSettings.delete_tx_requires_admin === '1') {
+          const pm = getParsedPermissions(currentSettings).delete_tx;
+          if (!pm.a) {
+            return sendJson(res, 403, { error: 'Deleting transactions is turned off in Setup.' });
+          }
+          if (currentSettings.delete_tx_requires_admin === '1' || pm.p) {
             const tokenOk = isAdminAuthorized(req, urlObj);
             const pwOk = body.admin_password && verifyAdminPassword(db, String(body.admin_password));
             if (!tokenOk && !pwOk) {
@@ -264,6 +327,56 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
           return sendJson(res, 200, deleteTransaction(db, txId));
         }
 
+        if (method === 'GET' && pathname === '/api/swiper-status') {
+          let devices = [];
+          try {
+            const out = await runPs(
+              "ConvertTo-Json -InputObject @(Get-CimInstance Win32_PnPEntity -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'OK' -and $_.Name -match 'magtek|idtech|\\bmsr\\b|magnetic|card reader|card swipe|barcode|scanner|rfid|nfc' -and $_.Name -notmatch 'camera|webcam|printer|scanner and camera|wia|twain' } | Select-Object -ExpandProperty Name)"
+            );
+            const parsed = JSON.parse(out || '[]');
+            devices = Array.isArray(parsed) ? parsed : (parsed ? [parsed] : []);
+          } catch (_) {
+            devices = [];
+          }
+          return sendJson(res, 200, { detected: devices.length > 0, devices });
+        }
+
+        if (method === 'GET' && pathname === '/api/printers') {
+          let printers = [];
+          try {
+            const out = await runPs('ConvertTo-Json -InputObject @(Get-CimInstance Win32_Printer | Select-Object Name,Default)');
+            const parsed = JSON.parse(out || '[]');
+            printers = Array.isArray(parsed) ? parsed : (parsed ? [parsed] : []);
+          } catch (_) { printers = []; }
+          return sendJson(res, 200, { printers, selected: getSettings(db).receipt_printer || '' });
+        }
+        if (method === 'POST' && pathname === '/api/printers/default') {
+          const body = await readJsonBody(req);
+          const name = String(body.name || '').trim();
+          const settings = updateSettings(db, { receipt_printer: name });
+          return sendJson(res, 200, { ok: true, receipt_printer: name, settings });
+        }
+        if (method === 'POST' && pathname === '/api/print-slip') {
+          const body = await readJsonBody(req);
+          const currentSettings = getSettings(db);
+          const requestedPrinter = body.printer !== undefined ? String(body.printer || '').trim() : '';
+          const printer = requestedPrinter || String(currentSettings.receipt_printer || '').trim();
+          if (!printer) {
+            return sendJson(res, 400, {
+              error: 'No POS printer selected in Setup.',
+              fallback_browser: true,
+            });
+          }
+          await runPrintSlip({
+            printer,
+            title: String(body.title || currentSettings.shop_name || 'Cookies Pet Shop'),
+            subtitle: String(body.subtitle || ''),
+            heading: String(body.heading || ''),
+            lines: Array.isArray(body.lines) ? body.lines : [],
+          });
+          return sendJson(res, 200, { ok: true, printer });
+        }
+
         if (method === 'POST' && pathname === '/api/verify-override-code') {
           const body = await readJsonBody(req);
           const pw = String(body.password ?? body.code ?? '');
@@ -272,6 +385,11 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
             return sendJson(res, 403, { valid: false, error: 'Incorrect Admin password.' });
           }
           return sendJson(res, 200, { valid: true });
+        }
+
+        if (method === 'GET' && pathname === '/api/end-of-day') {
+          const date = urlObj.searchParams.get('date') || '';
+          return sendJson(res, 200, { ...getEndOfDaySummary(db, date), settings: getSettings(db) });
         }
 
         if (method === 'GET' && pathname === '/api/analysis') {

@@ -19,21 +19,6 @@ A 100% local, offline-first loyalty and rewards application built for **Cookies 
 1. Double-click **`Start Cookies Reward Center.bat`**. After updating application files, use **`Restart Cookies Server.bat`** to reload the server.
 2. Open your browser to **`http://127.0.0.1:3456`**.
 
-### Linux Mint USB Installer (Separate Local Copy)
-
-The GitHub Pages link displays the project README; it cannot run the Node server or SQLite database. Prepare a self-contained Linux Mint installer on Windows instead:
-
-1. On Windows, double-click **`Prepare Linux USB Installer.bat`**. It downloads the official Linux Node.js runtime and checks its SHA-256 checksum, then creates **`Cookies Linux USB Installer.zip`**. This preparation step needs internet access on Windows. Do not use the Windows-only `Bundle Node For Flash Drive.bat` for the Linux laptop.
-2. Copy the ZIP to your USB drive.
-3. On the 64-bit Intel/AMD Linux Mint laptop, extract the ZIP, open the extracted folder in Terminal, and run:
-
-   ```bash
-   bash "Install Cookies Reward Center Linux.sh"
-   ```
-4. Open **Cookies Reward Center** from the desktop icon or Applications menu. Keep the terminal open while using the app; press **Ctrl+C** to stop the server.
-
-The Linux installer includes Node.js, so the laptop needs no Git, GitHub sign-in, Node installation, or internet. Its database is stored separately at `~/.local/opt/cookies-reward-center/data/cookies_rewards.sqlite`; the bundle does not copy the Windows database. The Linux backup-folder picker uses `zenity` when installed; you can also type a backup path directly.
-
 ## Key Features
 
 - **FIND Customer**: Search instantly by customer name, telephone number, address, or loyalty card swipe.
