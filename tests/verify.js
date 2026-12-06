@@ -62,6 +62,8 @@ async function runTests() {
     assert.equal(boot.data.customers.length, 120);
     assert.equal(boot.data.total, 7000);
     assert.equal(boot.data.has_more, true);
+    assert.equal(boot.data.settings.sales_tax_percent, '9.3');
+    assert.equal(boot.data.settings.tax_calc_mode, 'inclusive');
 
     // Check pagination (offset + limit) across 7,000 customers
     const page1 = await req('GET', '/api/customers?limit=120&offset=0');
@@ -142,21 +144,24 @@ async function runTests() {
     assert.equal(goodCode.status, 200);
     assert.equal(goodCode.data.customer.effective_reward_percent, 10);
 
-    // 5. Add Purchase & verify auto reward calculation + receipt data
+    // 5. Add Purchase & verify auto reward calculation (after 9.3% Option A tax deduction) + receipt data
     const purchase = await req('POST', `/api/customers/${realId}/purchase`, {
       amount: 40.0,
       note: 'Giant Dog Bed',
     });
     assert.equal(purchase.status, 201);
-    // 10% of £40.00 = £4.00 -> 12.50 + 4.00 = 16.50 (1650p)
-    assert.equal(purchase.data.transaction.reward_delta_pence, 400);
+    // 40.00 / 1.093 = 36.60 (3660p) subtotal; 10% of 3660p = 366p -> 1250 + 366 = 1616p
+    assert.equal(purchase.data.transaction.subtotal_amount_pence, 3660);
+    assert.equal(purchase.data.transaction.tax_percent_applied, 9.3);
+    assert.equal(purchase.data.transaction.tax_calc_mode, 'inclusive');
+    assert.equal(purchase.data.transaction.reward_delta_pence, 366);
     assert.equal(purchase.data.transaction.previous_balance_pence, 1250);
-    assert.equal(purchase.data.transaction.new_balance_pence, 1650);
+    assert.equal(purchase.data.transaction.new_balance_pence, 1616);
     assert.ok(purchase.data.transaction.created_at);
 
     const receipt = await req('GET', `/api/transactions/${purchase.data.transaction.id}`);
     assert.equal(receipt.status, 200);
-    assert.equal(receipt.data.transaction.new_balance_pence, 1650);
+    assert.equal(receipt.data.transaction.new_balance_pence, 1616);
 
     // 6. Redeem Rewards & over-redemption guard
     const overRedeem = await req('POST', `/api/customers/${realId}/redeem`, { amount: 25.0 });
@@ -165,8 +170,8 @@ async function runTests() {
     const redeem = await req('POST', `/api/customers/${realId}/redeem`, { amount: 6.5 });
     assert.equal(redeem.status, 201);
     assert.equal(redeem.data.transaction.reward_delta_pence, -650);
-    assert.equal(redeem.data.transaction.previous_balance_pence, 1650);
-    assert.equal(redeem.data.transaction.new_balance_pence, 1000);
+    assert.equal(redeem.data.transaction.previous_balance_pence, 1616);
+    assert.equal(redeem.data.transaction.new_balance_pence, 966);
 
     // 6b. Shopkeeper balance add/remove adjustment
     const phoneOnlyId = phoneOnly.data.customer.id;
@@ -287,7 +292,9 @@ async function runTests() {
     assert.equal(stdCust.status, 201);
     const stdId = stdCust.data.customer.id;
     const stdBuy = await req('POST', `/api/customers/${stdId}/purchase`, { amount: 20.0 });
-    assert.equal(stdBuy.data.transaction.reward_delta_pence, 100); // 5% of £20 = £1.00
+    // £20 / 1.093 = £18.30 (1830p) subtotal; 5% of 1830p = 92p
+    assert.equal(stdBuy.data.transaction.subtotal_amount_pence, 1830);
+    assert.equal(stdBuy.data.transaction.reward_delta_pence, 92);
 
     const futureChange = await req(
       'POST',
@@ -298,7 +305,7 @@ async function runTests() {
     assert.equal(futureChange.status, 200);
     assert.equal(futureChange.data.scope, 'future');
     const stdAfterFuture = await req('GET', `/api/customers/${stdId}`);
-    assert.equal(stdAfterFuture.data.customer.rewards_balance_pence, 100); // historical unchanged!
+    assert.equal(stdAfterFuture.data.customer.rewards_balance_pence, 92); // historical unchanged!
 
     const allChange = await req(
       'POST',
@@ -309,10 +316,10 @@ async function runTests() {
     assert.equal(allChange.status, 200);
     assert.equal(allChange.data.scope, 'all');
     const stdAfterAll = await req('GET', `/api/customers/${stdId}`);
-    assert.equal(stdAfterAll.data.customer.rewards_balance_pence, 200); // recalculated to 10% of £20!
-    // Custom % customer Martha RealCustomer stays untouched at 1000p
+    assert.equal(stdAfterAll.data.customer.rewards_balance_pence, 183); // recalculated to 10% of 1830p!
+    // Custom % customer Martha RealCustomer stays untouched at 966p
     const marthaAfterAll = await req('GET', `/api/customers/${realId}`);
-    assert.equal(marthaAfterAll.data.customer.rewards_balance_pence, 1000);
+    assert.equal(marthaAfterAll.data.customer.rewards_balance_pence, 966);
 
     // Restore store default to 5% across all history before exports/cleanup
     await req('POST', '/api/admin/default-percent', { percent: 5, scope: 'all' }, adminToken);
@@ -327,7 +334,7 @@ async function runTests() {
     const dTx1 = await req('POST', `/api/customers/${delCustId}/purchase`, { amount: 40.0, note: 'Keep tx1' });
     const dTx2 = await req('POST', `/api/customers/${delCustId}/purchase`, { amount: 20.0, note: 'Delete tx2' });
     const dTx3 = await req('POST', `/api/customers/${delCustId}/redeem`, { amount: 0.5, note: 'Redeem after' });
-    assert.equal(dTx3.data.customer.rewards_balance_pence, 250); // 200 + 100 - 50
+    assert.equal(dTx3.data.customer.rewards_balance_pence, 225); // 183 + 92 - 50
 
     const tx1Id = dTx1.data.transaction.id;
     const tx2Id = dTx2.data.transaction.id;
@@ -341,15 +348,39 @@ async function runTests() {
     // Inline admin password succeeds without adminToken header
     const okPwDelTx = await req('POST', `/api/transactions/${tx2Id}/delete`, { admin_password: 'Admin123' });
     assert.equal(okPwDelTx.status, 200);
-    assert.equal(okPwDelTx.data.customer.rewards_balance_pence, 150); // 200 - 50
+    assert.equal(okPwDelTx.data.customer.rewards_balance_pence, 133); // 183 - 50
     assert.equal(okPwDelTx.data.transactions.length, 3); // Deleted row kept!
     const deletedRow = okPwDelTx.data.transactions.find((t) => t.id === tx2Id);
     assert.equal(deletedRow.is_deleted, 1);
     assert.ok(deletedRow.deleted_at);
     const redeemRowAfter = okPwDelTx.data.transactions.find((t) => t.id === dTx3.data.transaction.id);
-    assert.equal(redeemRowAfter.previous_balance_pence, 200);
-    assert.equal(redeemRowAfter.new_balance_pence, 150);
+    assert.equal(redeemRowAfter.previous_balance_pence, 183);
+    assert.equal(redeemRowAfter.new_balance_pence, 133);
     assert.equal(okPwDelTx.data.stats.total_spent_pence, 4000); // Deleted £20 purchase not counted
+
+    // 9c. Sales tax options (Option A inclusive, Option B flat, and 0% tax off)
+    await req('POST', '/api/admin/default-percent', { percent: 2, scope: 'future' }, adminToken);
+    const optATx = await req('POST', `/api/customers/${stdId}/purchase`, { amount: 100.0, note: 'Tax Opt A' });
+    assert.equal(optATx.data.transaction.subtotal_amount_pence, 9149);
+    assert.equal(optATx.data.transaction.tax_percent_applied, 9.3);
+    assert.equal(optATx.data.transaction.tax_calc_mode, 'inclusive');
+    assert.equal(optATx.data.transaction.reward_delta_pence, 183);
+
+    await req('PUT', '/api/settings', { tax_calc_mode: 'flat' }, adminToken);
+    const optBTx = await req('POST', `/api/customers/${stdId}/purchase`, { amount: 100.0, note: 'Tax Opt B' });
+    assert.equal(optBTx.data.transaction.subtotal_amount_pence, 9070);
+    assert.equal(optBTx.data.transaction.tax_percent_applied, 9.3);
+    assert.equal(optBTx.data.transaction.tax_calc_mode, 'flat');
+    assert.equal(optBTx.data.transaction.reward_delta_pence, 181);
+
+    await req('PUT', '/api/settings', { sales_tax_percent: '0' }, adminToken);
+    const taxOffTx = await req('POST', `/api/customers/${stdId}/purchase`, { amount: 100.0, note: 'Tax Off' });
+    assert.equal(taxOffTx.data.transaction.subtotal_amount_pence, 10000);
+    assert.equal(taxOffTx.data.transaction.tax_percent_applied, 0);
+    assert.equal(taxOffTx.data.transaction.reward_delta_pence, 200);
+
+    await req('PUT', '/api/settings', { sales_tax_percent: '9.3', tax_calc_mode: 'inclusive' }, adminToken);
+    await req('POST', '/api/admin/default-percent', { percent: 5, scope: 'future' }, adminToken);
 
     // Toggle Admin requirement OFF -> staff can delete without Admin password
     const toggleOff = await req('PUT', '/api/settings', { delete_tx_requires_admin: '0' }, adminToken);
@@ -456,9 +487,9 @@ async function runTests() {
 
     const checkReal = await req('GET', `/api/customers/${realId}`);
     assert.equal(checkReal.status, 200);
-    assert.equal(checkReal.data.customer.rewards_balance_pence, 1000);
+    assert.equal(checkReal.data.customer.rewards_balance_pence, 966);
 
-    // Restore from backup requires Admin auth and preserves DELETED transactions
+    // Restore from backup requires Admin auth and preserves DELETED transactions + tax metadata
     const backupPayload = JSON.parse(fs.readFileSync(bkpRes.data.json_file, 'utf8'));
     const unauthRestore = await req('POST', '/api/backup/restore', backupPayload);
     assert.equal(unauthRestore.status, 401);
@@ -467,6 +498,11 @@ async function runTests() {
     assert.equal(restoreRes.data.counts.total_customers, 7004);
     const restoredDelCust = await req('GET', `/api/customers/${delCustId}`);
     assert.equal(restoredDelCust.data.transactions.filter((t) => t.is_deleted === 1).length, 2);
+    const restoredStd = await req('GET', `/api/customers/${stdId}`);
+    const restoredOptBTx = restoredStd.data.transactions.find((t) => t.note === 'Tax Opt B');
+    assert.equal(restoredOptBTx.subtotal_amount_pence, 9070);
+    assert.equal(restoredOptBTx.tax_percent_applied, 9.3);
+    assert.equal(restoredOptBTx.tax_calc_mode, 'flat');
 
     console.log('ALL VERIFICATION CHECKS PASSED!');
   } finally {

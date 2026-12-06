@@ -6,6 +6,8 @@
       shop_name: 'Cookies Pet Shop',
       card_swiper_enabled: '0',
       delete_tx_requires_admin: '1',
+      sales_tax_percent: '9.3',
+      tax_calc_mode: 'inclusive',
     },
     swiperDetected: false,
     counts: {
@@ -548,10 +550,17 @@
               const delta = Number(tx.reward_delta_pence || 0);
               const deltaStr = `${delta >= 0 ? '+' : ''}${formatMoney(delta)}`;
               const deltaCls = isDeleted ? 'muted tx-strike' : (delta >= 0 ? 'delta-pos' : 'delta-neg');
-              const purchaseStr =
-                tx.type === 'PURCHASE'
-                  ? `${formatMoney(tx.purchase_amount_pence)} (${tx.reward_percent_applied}%)`
-                  : '—';
+              const isPurchase = tx.type === 'PURCHASE';
+              const hasTax =
+                isPurchase &&
+                Number(tx.tax_percent_applied || 0) > 0 &&
+                tx.subtotal_amount_pence !== null &&
+                tx.subtotal_amount_pence !== undefined;
+              const purchaseStr = isPurchase
+                ? hasTax
+                  ? `${formatMoney(tx.purchase_amount_pence)} <div class="muted" style="font-size:0.78rem;">Subtotal ${formatMoney(tx.subtotal_amount_pence)} (ex. ${tx.tax_percent_applied}% tax) • ${tx.reward_percent_applied}%</div>`
+                  : `${formatMoney(tx.purchase_amount_pence)} (${tx.reward_percent_applied}%)`
+                : '—';
               const deletedBadge = isDeleted
                 ? ` <span class="tx-badge tx-deleted">DELETED</span>${
                     tx.deleted_at
@@ -586,12 +595,33 @@
     `;
   }
 
+  function calcPurchaseTax(totalPence) {
+    const total = Math.max(0, Math.round(Number(totalPence || 0)));
+    const taxPct = Number(state.settings.sales_tax_percent ?? 9.3);
+    const mode = state.settings.tax_calc_mode === 'flat' ? 'flat' : 'inclusive';
+    if (!Number.isFinite(taxPct) || taxPct <= 0) {
+      return { subtotalPence: total, taxPct: 0, mode };
+    }
+    const cleanTaxPct = Math.max(0, Math.min(100, Math.round(taxPct * 100) / 100));
+    const rawSub = mode === 'flat'
+      ? total * (1 - cleanTaxPct / 100)
+      : total / (1 + cleanTaxPct / 100);
+    const subtotalPence = Math.max(0, Math.min(total, Math.round(rawSub)));
+    return { subtotalPence, taxPct: cleanTaxPct, mode };
+  }
+
   function updatePurchasePreview() {
     if (!state.currentCustomerData) return;
     const raw = Number($('purchaseAmountInput').value || 0);
+    const totalPence = raw > 0 ? Math.round(raw * 100) : 0;
     const pct = Number(state.currentCustomerData.customer.effective_reward_percent || 0);
-    const rewardPence = raw > 0 ? Math.round(raw * 100 * (pct / 100)) : 0;
-    $('purchaseRewardPreview').innerHTML = `Reward to add at ${pct}%: <strong>+${formatMoney(rewardPence)}</strong>`;
+    const { subtotalPence, taxPct } = calcPurchaseTax(totalPence);
+    const rewardPence = totalPence > 0 ? Math.round(subtotalPence * (pct / 100)) : 0;
+    if (taxPct > 0) {
+      $('purchaseRewardPreview').innerHTML = `Subtotal (ex. ${taxPct}% tax): <strong>${formatMoney(subtotalPence)}</strong> &nbsp;•&nbsp; Reward (${pct}%): <strong>+${formatMoney(rewardPence)}</strong>`;
+    } else {
+      $('purchaseRewardPreview').innerHTML = `Reward to add at ${pct}%: <strong>+${formatMoney(rewardPence)}</strong>`;
+    }
   }
 
   function updateRedeemPreview() {
@@ -749,9 +779,15 @@
       $('txResultBalances').textContent = `Balance kept at ${formatMoney(customer.rewards_balance_pence)} — name and phone kept on this account`;
     } else {
       const added = Number(tx.reward_delta_pence || 0);
+      const hasTax =
+        Number(tx.tax_percent_applied || 0) > 0 &&
+        tx.subtotal_amount_pence !== null &&
+        tx.subtotal_amount_pence !== undefined;
       banner.classList.add('is-purchase');
       $('txResultTitle').textContent = `PURCHASE SAVED — REWARDS ADDED: +${formatMoney(added)}`;
-      $('txResultSub').textContent = `Purchase: ${formatMoney(tx.purchase_amount_pence)} at ${tx.reward_percent_applied}% • ${formatDateTime(tx.created_at)}`;
+      $('txResultSub').textContent = hasTax
+        ? `Purchase: ${formatMoney(tx.purchase_amount_pence)} • Subtotal (ex. ${tx.tax_percent_applied}% tax): ${formatMoney(tx.subtotal_amount_pence)} at ${tx.reward_percent_applied}% • ${formatDateTime(tx.created_at)}`
+        : `Purchase: ${formatMoney(tx.purchase_amount_pence)} at ${tx.reward_percent_applied}% • ${formatDateTime(tx.created_at)}`;
       $('txResultBalances').textContent = `Previous Balance: ${formatMoney(tx.previous_balance_pence)}  →  New Balance: ${formatMoney(tx.new_balance_pence)}`;
     }
   }
@@ -888,7 +924,50 @@
     f.contentDocument.open();
     f.contentDocument.write(html);
     f.contentDocument.close();
-    setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); }, 200);
+    let printed = false;
+    const triggerPrint = () => {
+      if (printed) return;
+      printed = true;
+      f.contentWindow.focus();
+      f.contentWindow.print();
+    };
+    const imgs = Array.from(f.contentDocument.images || []).filter((img) => !img.complete);
+    if (!imgs.length) {
+      setTimeout(triggerPrint, 200);
+      return;
+    }
+    let remaining = imgs.length;
+    const onImgDone = () => {
+      remaining -= 1;
+      if (remaining <= 0) setTimeout(triggerPrint, 100);
+    };
+    imgs.forEach((img) => {
+      img.addEventListener('load', onImgDone, { once: true });
+      img.addEventListener('error', onImgDone, { once: true });
+    });
+    setTimeout(triggerPrint, 1500);
+  }
+
+  let lastPugPrintAt = 0;
+  async function printPugEasterEgg() {
+    const now = Date.now();
+    if (now - lastPugPrintAt < 3000) return;
+    lastPugPrintAt = now;
+    const pugHtml = `<!doctype html><html><head><meta charset="utf-8"><style>
+      @page { size: 72mm auto; margin: 2mm; }
+      * { margin:0; padding:0; box-sizing:border-box; }
+      body { width: 68mm; text-align:center; }
+      img { width: 46mm; height: auto; display: block; margin: 8px auto; }
+    </style></head><body><img src="/assets/cookies-logo-dog.png" alt="Cookies Pug" /></body></html>`;
+    await sendSlipToPrinter(
+      {
+        title: '',
+        subtitle: '',
+        heading: '',
+        lines: [{ type: 'image', asset: 'pug-logo' }],
+      },
+      pugHtml
+    );
   }
 
   async function sendSlipToPrinter(slipPayload, fallbackHtml) {
@@ -936,8 +1015,13 @@
       heading = t.type === 'PURCHASE' ? 'REWARDS ADDED' : 'BALANCE ADDED';
       if (t.type === 'PURCHASE') {
         lines.push({ type: 'kv', label: 'Purchase', value: formatMoney(t.purchase_amount_pence) });
+        rows += row('Purchase', formatMoney(t.purchase_amount_pence));
+        if (Number(t.tax_percent_applied || 0) > 0 && t.subtotal_amount_pence !== null && t.subtotal_amount_pence !== undefined) {
+          lines.push({ type: 'kv', label: `Subtotal (-${t.tax_percent_applied}%)`, value: formatMoney(t.subtotal_amount_pence) });
+          rows += row(`Subtotal (-${t.tax_percent_applied}%)`, formatMoney(t.subtotal_amount_pence));
+        }
         lines.push({ type: 'kv', label: 'Rate', value: `${t.reward_percent_applied}%` });
-        rows += row('Purchase', formatMoney(t.purchase_amount_pence)) + row('Rate', t.reward_percent_applied + '%');
+        rows += row('Rate', t.reward_percent_applied + '%');
       }
       lines.push({ type: 'kv', label: 'Previous bal', value: formatMoney(t.previous_balance_pence) });
       lines.push({ type: 'kv_big', label: 'ADDED', value: `+${formatMoney(t.reward_delta_pence)}` });
@@ -1648,6 +1732,10 @@
     syncAdminUi();
 
     $('settingDefaultPercent').value = state.settings.default_reward_percent || '5';
+    $('settingSalesTaxPercent').value = state.settings.sales_tax_percent ?? '9.3';
+    const taxModeVal = state.settings.tax_calc_mode === 'flat' ? 'flat' : 'inclusive';
+    const taxModeRadio = document.querySelector(`input[name="taxCalcMode"][value="${taxModeVal}"]`);
+    if (taxModeRadio) taxModeRadio.checked = true;
     $('settingCurrency').value = state.settings.currency_symbol || '£';
     $('settingShopName').value = state.settings.shop_name || 'Cookies Pet Shop';
     $('settingBackupPath').value = state.settings.backup_path || '';
@@ -1832,6 +1920,8 @@
       const data = await api('/api/settings', {
         method: 'PUT',
         body: JSON.stringify({
+          sales_tax_percent: $('settingSalesTaxPercent').value,
+          tax_calc_mode: (document.querySelector('input[name="taxCalcMode"]:checked') || {}).value || 'inclusive',
           currency_symbol: $('settingCurrency').value,
           shop_name: $('settingShopName').value,
           permissions: JSON.stringify(readPermTable()),
@@ -2064,6 +2154,7 @@
 
   // --- Wire Events ---
   function initEvents() {
+    $('pugEasterEggBtn').addEventListener('click', printPugEasterEgg);
     $('brandHomeBtn').addEventListener('click', () => switchView('home'));
     document.querySelectorAll('.nav-btn[data-view]').forEach((btn) => {
       btn.addEventListener('click', () => switchView(btn.dataset.view));
@@ -2298,9 +2389,18 @@
         : 'Purchase';
     const delta = Number(tx.reward_delta_pence || 0);
     const deltaStr = `${delta >= 0 ? '+' : ''}${formatMoney(delta)}`;
+    const hasTaxLine =
+      tx.type === 'PURCHASE' &&
+      Number(tx.tax_percent_applied || 0) > 0 &&
+      tx.subtotal_amount_pence !== null &&
+      tx.subtotal_amount_pence !== undefined;
     const purchaseLine =
       tx.type === 'PURCHASE'
-        ? `<div><strong>Purchase:</strong> ${formatMoney(tx.purchase_amount_pence)} (${tx.reward_percent_applied}%)</div>`
+        ? `<div><strong>Purchase:</strong> ${formatMoney(tx.purchase_amount_pence)} (${tx.reward_percent_applied}%)</div>${
+            hasTaxLine
+              ? `<div><strong>Subtotal:</strong> ${formatMoney(tx.subtotal_amount_pence)} (ex. ${tx.tax_percent_applied}% tax)</div>`
+              : ''
+          }`
         : '';
 
     $('deleteTxSummary').innerHTML = `

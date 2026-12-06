@@ -367,12 +367,30 @@ function createAppServer({ dbPath = process.env.COOKIES_DB_PATH || DEFAULT_DB_PA
               fallback_browser: true,
             });
           }
+          const rawLines = Array.isArray(body.lines) ? body.lines : [];
+          const safeLines = rawLines
+            .map((line) => {
+              if (!line || typeof line !== 'object') return null;
+              if (line.type === 'image') {
+                if (line.asset === 'pug-logo') {
+                  return {
+                    type: 'image',
+                    path: path.join(PUBLIC_DIR, 'assets', 'cookies-logo-dog.png'),
+                  };
+                }
+                return null;
+              }
+              return line;
+            })
+            .filter(Boolean);
           await runPrintSlip({
             printer,
-            title: String(body.title || currentSettings.shop_name || 'Cookies Pet Shop'),
+            title: body.title !== undefined
+              ? String(body.title)
+              : String(currentSettings.shop_name || 'Cookies Pet Shop'),
             subtitle: String(body.subtitle || ''),
             heading: String(body.heading || ''),
-            lines: Array.isArray(body.lines) ? body.lines : [],
+            lines: safeLines,
           });
           return sendJson(res, 200, { ok: true, printer });
         }

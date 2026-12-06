@@ -106,6 +106,30 @@ $pd.add_PrintPage({
         $g.DrawString($val, $fHero, $brush, (New-Object System.Drawing.RectangleF($x, $y, $w, $hH + 4)), $sfCenter)
         $y += $hH + 4
         $fHero.Dispose()
+      } elseif ($t -eq 'image') {
+        $imgPath = [string]$line.path
+        if ($imgPath -and (Test-Path -LiteralPath $imgPath)) {
+          $srcImg = $null
+          $bmp = $null
+          $bg = $null
+          try {
+            $srcImg = [System.Drawing.Image]::FromFile($imgPath)
+            $drawW = [Math]::Min($w - 8, [Math]::Max(80, [int]($w * 0.78)))
+            $drawH = [Math]::Max(20, [int][Math]::Round($srcImg.Height * ($drawW / [double]$srcImg.Width)))
+            $bmp = New-Object System.Drawing.Bitmap($drawW, $drawH)
+            $bg = [System.Drawing.Graphics]::FromImage($bmp)
+            $bg.Clear([System.Drawing.Color]::White)
+            $bg.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $bg.DrawImage($srcImg, 0, 0, $drawW, $drawH)
+            $imgX = [int]($x + (($w - $drawW) / 2))
+            $g.DrawImage($bmp, $imgX, $y, $drawW, $drawH)
+            $y += $drawH + 6
+          } finally {
+            if ($bg) { $bg.Dispose() }
+            if ($bmp) { $bmp.Dispose() }
+            if ($srcImg) { $srcImg.Dispose() }
+          }
+        }
       }
     }
     $y += 18

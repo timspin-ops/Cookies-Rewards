@@ -12,15 +12,15 @@
     <!-- Top Header -->
     <header class="topbar no-print">
       <div class="topbar-inner">
-        <button id="brandHomeBtn" class="brand-btn" type="button" title="Go to Find & Home">
-          <span class="brand-logo" aria-hidden="true">
+        <div class="brand-btn">
+          <button id="pugEasterEggBtn" type="button" class="brand-logo" title="Click to print Cookies pug!" style="border:0;padding:0;background:transparent;cursor:pointer;display:inline-flex;align-items:center;">
             <img src="/assets/cookies-logo-dog.png" alt="Cookies Dog Logo" class="brand-logo-img" />
-          </span>
-          <span class="brand-text">
+          </button>
+          <button id="brandHomeBtn" type="button" class="brand-text" title="Go to Find & Home" style="border:0;padding:0;background:transparent;cursor:pointer;text-align:left;color:inherit;font:inherit;">
             <span class="brand-title">Cookies Reward Center</span>
             <span id="shopSubtitle" class="brand-sub">Cookies Pet Shop • Local Counter System</span>
-          </span>
-        </button>
+          </button>
+        </div>
 
         <nav class="main-nav" aria-label="Primary Navigation">
           <button class="nav-btn active" data-view="home" type="button">
@@ -561,6 +561,22 @@
                       </td>
                     </tr>
                     <tr class="admin-only-row hidden">
+                      <th>Sales Tax %<div class="muted" style="font-weight:400;font-size:0.78rem;">Deducted before rewards (0 = off)</div></th>
+                      <td>
+                        <div class="cfg-inline" style="flex-wrap:wrap;gap:8px 14px;">
+                          <input id="settingSalesTaxPercent" class="input-md" type="number" step="0.01" min="0" max="100" style="width:90px;" required />
+                          <label class="cfg-radio-inline" title="Subtotal = Total ÷ (1 + tax%)">
+                            <input type="radio" name="taxCalcMode" value="inclusive" checked />
+                            Option A: Standard tax (Total ÷ (1 + tax%))
+                          </label>
+                          <label class="cfg-radio-inline" title="Subtotal = Total × (1 − tax%)">
+                            <input type="radio" name="taxCalcMode" value="flat" />
+                            Option B: Flat deduct (Total − tax%)
+                          </label>
+                        </div>
+                      </td>
+                    </tr>
+                    <tr class="admin-only-row hidden">
                       <th>Currency &amp; Shop Name</th>
                       <td>
                         <div class="cfg-inline">
@@ -1053,6 +1069,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=26"></script>
+  <script src="/app.js?v=27"></script>
 </body>
 </html>
