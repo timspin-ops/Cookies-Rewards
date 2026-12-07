@@ -13,6 +13,7 @@ if not exist "%DEST%" mkdir "%DEST%"
 
 echo Stopping any currently running Cookies server...
 powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 3456 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }"
+powershell -NoProfile -Command "Start-Sleep -Seconds 1"
 
 echo Copying application files...
 copy /Y "%SRC%\server.js" "%DEST%\server.js" >nul
@@ -26,18 +27,38 @@ robocopy "%SRC%\lib" "%DEST%\lib" /E /NFL /NDL /NJH /NJS >nul
 robocopy "%SRC%\public" "%DEST%\public" /E /NFL /NDL /NJH /NJS >nul
 
 if exist "%SRC%\runtime\node.exe" (
-  echo Copying portable Node runtime (no Node install needed)...
-  robocopy "%SRC%\runtime" "%DEST%\runtime" /E /NFL /NDL /NJH /NJS >nul
+  echo Copying portable Node runtime ^(no Node install needed^)...
+  if not exist "%DEST%\runtime" mkdir "%DEST%\runtime"
+  copy /Y "%SRC%\runtime\node.exe" "%DEST%\runtime\node.exe" >nul
 )
 
 if not exist "%DEST%\data\cookies_rewards.sqlite" (
   if exist "%SRC%\data\cookies_rewards.sqlite" (
-    echo Copying initial database...
+    echo Copying initial shopkeeper customer database...
     if not exist "%DEST%\data" mkdir "%DEST%\data"
+    if exist "%DEST%\data\cookies_rewards.sqlite-wal" del /F /Q "%DEST%\data\cookies_rewards.sqlite-wal" >nul 2>nul
+    if exist "%DEST%\data\cookies_rewards.sqlite-shm" del /F /Q "%DEST%\data\cookies_rewards.sqlite-shm" >nul 2>nul
     copy /Y "%SRC%\data\cookies_rewards.sqlite" "%DEST%\data\cookies_rewards.sqlite" >nul
   )
 ) else (
-  echo Existing shop database found in %DEST%\data - keeping your live customer data!
+  echo.
+  echo Existing shop database found in %DEST%\data.
+  echo   [K] Keep existing live customer data ^(recommended for app updates^)
+  echo   [R] Replace with flash drive database ^(backs up existing file first^)
+  set "DB_CHOICE="
+  set /p DB_CHOICE=Choose [K] Keep or [R] Replace ^(default K^): 
+  if /I "%DB_CHOICE%"=="R" (
+    if exist "%SRC%\data\cookies_rewards.sqlite" (
+      for /f %%t in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd-HHmmss"') do set "BKP_TS=%%t"
+      copy /Y "%DEST%\data\cookies_rewards.sqlite" "%DEST%\data\backup-before-reinstall-%BKP_TS%.sqlite" >nul
+      if exist "%DEST%\data\cookies_rewards.sqlite-wal" del /F /Q "%DEST%\data\cookies_rewards.sqlite-wal" >nul 2>nul
+      if exist "%DEST%\data\cookies_rewards.sqlite-shm" del /F /Q "%DEST%\data\cookies_rewards.sqlite-shm" >nul 2>nul
+      copy /Y "%SRC%\data\cookies_rewards.sqlite" "%DEST%\data\cookies_rewards.sqlite" >nul
+      echo Replaced database ^(previous copy saved in %DEST%\data^).
+    )
+  ) else (
+    echo Keeping your existing live customer database!
+  )
 )
 
 echo Creating Desktop Icon ("Cookies Reward Center")...

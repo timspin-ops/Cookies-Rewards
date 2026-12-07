@@ -1446,23 +1446,29 @@
       $('kpiPurchasesLabel').textContent = `Purchases (${presetLabel})`;
       $('kpiEarnedLabel').textContent = `Rewards Earned (${presetLabel})`;
       $('kpiRedeemedLabel').textContent = `Rewards Used at Till (${presetLabel})`;
-      $('kpiLiabilityLabel').textContent = `Net Rewards (${presetLabel})`;
+      $('kpiLiabilityLabel').textContent = 'Total Rewards Balance (All Customers)';
 
       $('kpiTotalPurchases').textContent = formatMoney(data.summary.total_purchase_pence);
       $('kpiTotalEarned').textContent = formatMoney(data.summary.total_earned_pence);
       $('kpiTotalRedeemed').textContent = formatMoney(data.summary.total_redeemed_pence);
 
+      const openingPence = Number(data.summary.total_opening_pence || 0);
+      if ($('kpiOpeningSub')) {
+        $('kpiOpeningSub').textContent = openingPence > 0
+          ? `Migrated balances in range: ${formatMoney(openingPence)}`
+          : '';
+      }
+
       const net = Number(
         data.summary.net_rewards_delta_pence ??
           (Number(data.summary.total_earned_pence || 0) - Number(data.summary.total_redeemed_pence || 0))
       );
-      $('kpiOutstanding').textContent = `${net >= 0 ? '+' : ''}${formatMoney(net)}`;
-      const unspent = Number(
-        data.summary.as_of_outstanding_pence ?? data.summary.total_outstanding_pence ?? 0
+      const totalOutstanding = Number(
+        data.summary.total_outstanding_pence ?? data.summary.as_of_outstanding_pence ?? 0
       );
-      $('kpiNetSub').textContent = data.range
-        ? `Total Unspent Balance (${data.range.to}): ${formatMoney(unspent)}`
-        : `Total Unspent Balance: ${formatMoney(unspent)}`;
+      const totalCustomers = Number(data.summary.total_customers || 0);
+      $('kpiOutstanding').textContent = formatMoney(totalOutstanding);
+      $('kpiNetSub').textContent = `${totalCustomers.toLocaleString()} accounts • Net (${presetLabel}): ${net >= 0 ? '+' : ''}${formatMoney(net)}`;
 
       const periodNames = { day: 'Daily', week: 'Weekly', month: 'Monthly', year: 'Yearly' };
       const pName = periodNames[data.period] || 'Period';
@@ -1471,7 +1477,7 @@
 
       renderRewardsChart(data.series);
       renderPurchasesChart(data.series);
-      renderAnalysisTables(data.series, data.topSpenders);
+      renderAnalysisTables(data.series, data.topSpenders, data.topBalances);
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -1602,7 +1608,7 @@
     `;
   }
 
-  function renderAnalysisTables(series, topSpenders) {
+  function renderAnalysisTables(series, topSpenders, topBalances = []) {
     const revSeries = [...series].reverse();
     $('analysisBreakdownTable').innerHTML = `
       <table>
@@ -1627,27 +1633,57 @@
       </table>
     `;
 
-    $('topCustomersTable').innerHTML = `
-      <table>
-        <thead>
-          <tr><th>Customer</th><th>Spent</th><th>Earned</th><th>Current Bal</th></tr>
-        </thead>
-        <tbody>
-          ${topSpenders
-            .map(
-              (c) => `
-            <tr class="clickable-row" data-open-customer="${c.id}">
-              <td><strong>${escapeHtml(formatDisplayName(c.name) || c.phone || '#' + c.id)}</strong></td>
-              <td>${formatMoney(c.total_spent_pence)}</td>
-              <td>${formatMoney(c.total_earned_pence)}</td>
-              <td><strong>${formatMoney(c.rewards_balance_pence)}</strong></td>
-            </tr>
-          `
-            )
-            .join('')}
-        </tbody>
-      </table>
-    `;
+    const hasSpenders = Array.isArray(topSpenders) && topSpenders.length > 0;
+    if ($('topCustomersHeading')) {
+      $('topCustomersHeading').textContent = hasSpenders
+        ? 'Top Customers in Range (Click to Open)'
+        : 'Top Customer Rewards Balances (Click to Open)';
+    }
+
+    if (hasSpenders) {
+      $('topCustomersTable').innerHTML = `
+        <table>
+          <thead>
+            <tr><th>Customer</th><th>Spent</th><th>Earned</th><th>Current Bal</th></tr>
+          </thead>
+          <tbody>
+            ${topSpenders
+              .map(
+                (c) => `
+              <tr class="clickable-row" data-open-customer="${c.id}">
+                <td><strong>${escapeHtml(formatDisplayName(c.name) || c.phone || '#' + c.id)}</strong></td>
+                <td>${formatMoney(c.total_spent_pence)}</td>
+                <td>${formatMoney(c.total_earned_pence)}</td>
+                <td><strong>${formatMoney(c.rewards_balance_pence)}</strong></td>
+              </tr>
+            `
+              )
+              .join('')}
+          </tbody>
+        </table>
+      `;
+    } else {
+      $('topCustomersTable').innerHTML = `
+        <table>
+          <thead>
+            <tr><th>Customer</th><th>Card ID</th><th>Current Rewards</th></tr>
+          </thead>
+          <tbody>
+            ${(topBalances || [])
+              .map(
+                (c) => `
+              <tr class="clickable-row" data-open-customer="${c.id}">
+                <td><strong>${escapeHtml(formatDisplayName(c.name) || c.phone || 'Customer #' + c.id)}</strong></td>
+                <td class="muted">${escapeHtml(c.card_number || '—')}</td>
+                <td><strong>${formatMoney(c.rewards_balance_pence)}</strong></td>
+              </tr>
+            `
+              )
+              .join('')}
+          </tbody>
+        </table>
+      `;
+    }
   }
 
   // --- Setup View & Admin Access ---

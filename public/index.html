@@ -398,6 +398,11 @@
         </div>
 
         <div class="kpi-grid">
+          <div class="card kpi-card" style="background:#fffbeb;border:2px solid #f59e0b;">
+            <span id="kpiLiabilityLabel" class="kpi-label">Total Rewards Balance (All Customers)</span>
+            <strong id="kpiOutstanding" class="kpi-val text-amber">$0.00</strong>
+            <span id="kpiNetSub" class="kpi-sub">0 accounts • Net: +$0.00</span>
+          </div>
           <div class="card kpi-card">
             <span id="kpiPurchasesLabel" class="kpi-label">Purchases (Last 30 Days)</span>
             <strong id="kpiTotalPurchases" class="kpi-val">£0.00</strong>
@@ -405,15 +410,11 @@
           <div class="card kpi-card">
             <span id="kpiEarnedLabel" class="kpi-label">Rewards Earned (Last 30 Days)</span>
             <strong id="kpiTotalEarned" class="kpi-val text-amber">£0.00</strong>
+            <span id="kpiOpeningSub" class="kpi-sub"></span>
           </div>
           <div class="card kpi-card">
             <span id="kpiRedeemedLabel" class="kpi-label">Rewards Used at Till (Last 30 Days)</span>
             <strong id="kpiTotalRedeemed" class="kpi-val text-teal">£0.00</strong>
-          </div>
-          <div class="card kpi-card">
-            <span id="kpiLiabilityLabel" class="kpi-label">Net Rewards (Last 30 Days)</span>
-            <strong id="kpiOutstanding" class="kpi-val">£0.00</strong>
-            <span id="kpiNetSub" class="kpi-sub">Total Unspent Balance: £0.00</span>
           </div>
         </div>
 
@@ -446,7 +447,7 @@
             <div id="analysisBreakdownTable" class="table-wrap"></div>
           </div>
           <div class="card">
-            <h2>Top Customers in Range (Click to Open)</h2>
+            <h2 id="topCustomersHeading">Top Customers in Range (Click to Open)</h2>
             <div id="topCustomersTable" class="table-wrap"></div>
           </div>
         </div>
@@ -1080,6 +1081,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=32"></script>
+  <script src="/app.js?v=33"></script>
 </body>
 </html>

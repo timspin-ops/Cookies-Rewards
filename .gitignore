@@ -12,5 +12,6 @@ node_modules/
 runtime/
 Cookies Linux USB Installer/
 Cookies Linux USB Installer.zip
+dist/
 .DS_Store
 Thumbs.db
