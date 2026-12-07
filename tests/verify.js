@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
+const { DatabaseSync } = require('node:sqlite');
 const { createAppServer } = require('../server');
 
 function parseZipEntries(zipBuf) {
@@ -64,6 +65,7 @@ async function runTests() {
     assert.equal(boot.data.has_more, true);
     assert.equal(boot.data.settings.sales_tax_percent, '9.3');
     assert.equal(boot.data.settings.tax_calc_mode, 'inclusive');
+    assert.equal(boot.data.settings.include_legacy_purse2, '0');
 
     // Check pagination (offset + limit) across 7,000 customers
     const page1 = await req('GET', '/api/customers?limit=120&offset=0');
@@ -382,6 +384,60 @@ async function runTests() {
     await req('PUT', '/api/settings', { sales_tax_percent: '9.3', tax_calc_mode: 'inclusive' }, adminToken);
     await req('POST', '/api/admin/default-percent', { percent: 5, scope: 'future' }, adminToken);
 
+    // 9d. Legacy CashPurse2 accumulator toggle (hidden & OFF by default, never recalculated)
+    const legacyDb = new DatabaseSync(dbPath);
+    legacyDb.prepare('UPDATE customers SET rewards_balance_pence = 100, legacy_cash_purse2_pence = 75 WHERE id = ?').run(stdId);
+    legacyDb.close();
+
+    // Default OFF: customer shows 100p only; redeeming 150p fails
+    const stdLegacyOff = await req('GET', `/api/customers/${stdId}`);
+    assert.equal(stdLegacyOff.data.customer.rewards_balance_pence, 100);
+    assert.equal(stdLegacyOff.data.customer.base_rewards_balance_pence, 100);
+    assert.equal(stdLegacyOff.data.customer.legacy_cash_purse2_pence, 75);
+    const overRedeemOff = await req('POST', `/api/customers/${stdId}/redeem`, { amount: 1.5 });
+    assert.equal(overRedeemOff.status, 400);
+
+    const bootBeforeToggle = await req('GET', '/api/bootstrap');
+    const outBeforeToggle = bootBeforeToggle.data.counts.total_outstanding_pence;
+    assert.equal(bootBeforeToggle.data.counts.legacy_purse2_customers, 1);
+    assert.equal(bootBeforeToggle.data.counts.total_legacy_purse2_pence, 75);
+
+    // Toggle ON (Admin): balance becomes 175p, total outstanding increases by 75p
+    const legacyToggleOn = await req('PUT', '/api/settings', { include_legacy_purse2: '1' }, adminToken);
+    assert.equal(legacyToggleOn.status, 200);
+    assert.equal(legacyToggleOn.data.settings.include_legacy_purse2, '1');
+    assert.equal(legacyToggleOn.data.counts.total_outstanding_pence, outBeforeToggle + 75);
+
+    // New purchase does NOT recalculate or change legacy_cash_purse2_pence
+    const taxOffForPurse2 = await req('PUT', '/api/settings', { sales_tax_percent: '0' }, adminToken);
+    assert.equal(taxOffForPurse2.status, 200);
+    const purse2Buy = await req('POST', `/api/customers/${stdId}/purchase`, { amount: 20.0, note: 'Legacy test buy' });
+    // 5% of 2000p = 100p -> prev 175p (100 base + 75 purse2), new 275p (200 base + 75 purse2)
+    assert.equal(purse2Buy.data.transaction.previous_balance_pence, 175);
+    assert.equal(purse2Buy.data.transaction.new_balance_pence, 275);
+    assert.equal(purse2Buy.data.customer.legacy_cash_purse2_pence, 75);
+
+    // Redeem 225p draws down base (200p) first, then 25p from legacy_cash_purse2_pence (leaving 50p)
+    const purse2Redeem = await req('POST', `/api/customers/${stdId}/redeem`, { amount: 2.25, note: 'Use partial legacy' });
+    assert.equal(purse2Redeem.status, 201);
+    assert.equal(purse2Redeem.data.customer.base_rewards_balance_pence, 0);
+    assert.equal(purse2Redeem.data.customer.legacy_cash_purse2_pence, 50);
+    assert.equal(purse2Redeem.data.customer.rewards_balance_pence, 50);
+
+    // Toggle back OFF: unspent 50p remainder is hidden again
+    await req('PUT', '/api/settings', { include_legacy_purse2: '0', sales_tax_percent: '9.3' }, adminToken);
+    const stdLegacyBackOff = await req('GET', `/api/customers/${stdId}`);
+    assert.equal(stdLegacyBackOff.data.customer.rewards_balance_pence, 0);
+    assert.equal(stdLegacyBackOff.data.customer.legacy_cash_purse2_pence, 50);
+
+    // Confirm OPENING_BALANCE rows do not pollute End of Day summary and purchase subtotals are included
+    const eodCheck = await req('GET', `/api/end-of-day?date=${todayStr}`);
+    assert.equal(eodCheck.status, 200);
+    assert.equal(eodCheck.data.transactions.some((t) => t.type === 'OPENING_BALANCE'), false);
+    assert.ok(eodCheck.data.total_purchase_pence > 0);
+    assert.ok(eodCheck.data.total_subtotal_pence > 0);
+    assert.ok(eodCheck.data.transactions.some((t) => t.type === 'PURCHASE' && t.subtotal_amount_pence !== null));
+
     // Toggle Admin requirement OFF -> staff can delete without Admin password
     const toggleOff = await req('PUT', '/api/settings', { delete_tx_requires_admin: '0' }, adminToken);
     assert.equal(toggleOff.status, 200);
@@ -485,6 +541,12 @@ async function runTests() {
     assert.equal(delTest.data.counts.test_customers, 0);
     assert.equal(delTest.data.counts.real_customers, 4);
 
+    // 14b. Named (First Last) accounts sort ahead of phone-only/nameless accounts
+    const sortedList = await req('GET', '/api/customers?limit=20&offset=0');
+    const marthaIdx = sortedList.data.customers.findIndex((c) => c.id === realId);
+    const phoneOnlyIdx = sortedList.data.customers.findIndex((c) => c.id === phoneOnlyId);
+    assert.ok(marthaIdx >= 0 && phoneOnlyIdx > marthaIdx, 'First Last accounts must appear ahead of nameless accounts');
+
     const checkReal = await req('GET', `/api/customers/${realId}`);
     assert.equal(checkReal.status, 200);
     assert.equal(checkReal.data.customer.rewards_balance_pence, 966);
@@ -499,6 +561,7 @@ async function runTests() {
     const restoredDelCust = await req('GET', `/api/customers/${delCustId}`);
     assert.equal(restoredDelCust.data.transactions.filter((t) => t.is_deleted === 1).length, 2);
     const restoredStd = await req('GET', `/api/customers/${stdId}`);
+    assert.equal(restoredStd.data.customer.legacy_cash_purse2_pence, 50);
     const restoredOptBTx = restoredStd.data.transactions.find((t) => t.note === 'Tax Opt B');
     assert.equal(restoredOptBTx.subtotal_amount_pence, 9070);
     assert.equal(restoredOptBTx.tax_percent_applied, 9.3);

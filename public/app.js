@@ -9,6 +9,7 @@
       sales_tax_percent: '9.3',
       tax_calc_mode: 'inclusive',
       receipt_for_purchase: '0',
+      include_legacy_purse2: '0',
     },
     swiperDetected: false,
     counts: {
@@ -16,6 +17,8 @@
       test_customers: 0,
       real_customers: 0,
       total_outstanding_pence: 0,
+      total_legacy_purse2_pence: 0,
+      legacy_purse2_customers: 0,
     },
     customers: [],
     pageLimit: 120,
@@ -48,6 +51,12 @@
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
+  }
+
+  function formatDisplayName(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    return s.toLowerCase().replace(/(^|[\s\-'])[a-z]/g, (ch) => ch.toUpperCase());
   }
 
   function formatMoney(pence) {
@@ -310,8 +319,8 @@
     } else {
       banner.classList.add('hidden');
     }
-    $('setupTestCount').textContent = testCount;
-    $('setupRealCount').textContent = Number(state.counts.real_customers || 0);
+    if ($('setupTestCount')) $('setupTestCount').textContent = testCount;
+    if ($('setupRealCount')) $('setupRealCount').textContent = Number(state.counts.real_customers || 0);
     if ($('setupTestPill')) {
       $('setupTestPill').textContent = testCount > 0 ? `${testCount.toLocaleString()} Test` : 'Clean (0 Test)';
     }
@@ -440,7 +449,7 @@
 
     grid.innerHTML = list
       .map((c) => {
-        const displayName = escapeHtml(c.name || c.phone || c.address || `Customer #${c.id}`);
+        const displayName = escapeHtml(formatDisplayName(c.name) || c.phone || c.address || `Customer #${c.id}`);
         const testTag = c.is_test ? `<span class="badge badge-test">TEST</span>` : '';
         const customTag = c.has_custom_percent
           ? `<span class="badge badge-rate">${c.effective_reward_percent}% Custom</span>`
@@ -480,7 +489,7 @@
 
   function renderCustomerDetail(data) {
     const { customer, transactions, stats } = data;
-    $('custNameHeading').textContent = customer.name || customer.phone || customer.address || `Customer #${customer.id}`;
+    $('custNameHeading').textContent = formatDisplayName(customer.name) || customer.phone || customer.address || `Customer #${customer.id}`;
     $('custTestBadge').classList.toggle('hidden', !customer.is_test);
     $('custRateBadge').textContent = customer.has_custom_percent
       ? `${customer.effective_reward_percent}% Custom Rate`
@@ -493,6 +502,12 @@
     $('custNotesText').textContent = customer.notes || '—';
 
     $('custBalanceBig').textContent = formatMoney(customer.rewards_balance_pence);
+    const purse2Pence = Number(customer.legacy_cash_purse2_pence || 0);
+    const showPurse2 = state.settings.include_legacy_purse2 === '1' && purse2Pence > 0;
+    $('custLegacyPurse2Note').classList.toggle('hidden', !showPurse2);
+    $('custLegacyPurse2Note').textContent = showPurse2
+      ? `Includes legacy CashPurse2 accumulator: +${formatMoney(purse2Pence)}`
+      : '';
     $('custTotalSpent').textContent = formatMoney(stats.total_spent_pence);
     $('custTotalEarned').textContent = formatMoney(stats.total_earned_pence);
     $('custTotalRedeemed').textContent = formatMoney(stats.total_redeemed_pence);
@@ -750,7 +765,7 @@
     const used = Math.abs(Number(tx.reward_delta_pence || 0));
     state.lastReceiptTxId = tx.id;
     $('redeemModalAmount').textContent = formatMoney(used);
-    $('redeemModalCustomer').textContent = `Customer: ${customer.name || customer.phone || '#' + customer.id}`;
+    $('redeemModalCustomer').textContent = `Customer: ${formatDisplayName(customer.name) || customer.phone || '#' + customer.id}`;
     $('redeemModalBalances').textContent = `Previous Balance: ${formatMoney(tx.previous_balance_pence)}  →  Remaining Balance: ${formatMoney(tx.new_balance_pence)}`;
     $('redeemModalTime').textContent = formatDateTime(tx.created_at);
     $('redeemSuccessModal').classList.remove('hidden');
@@ -767,7 +782,7 @@
       const used = Math.abs(Number(tx.reward_delta_pence || 0));
       banner.classList.add('is-redeem');
       $('txResultTitle').textContent = `TAKE THIS DISCOUNT TO THE TILL: ${formatMoney(used)}`;
-      $('txResultSub').textContent = `Deduct ${formatMoney(used)} from ${customer.name || 'customer'}’s till total • ${formatDateTime(tx.created_at)}`;
+      $('txResultSub').textContent = `Deduct ${formatMoney(used)} from ${formatDisplayName(customer.name) || 'customer'}’s till total • ${formatDateTime(tx.created_at)}`;
       $('txResultBalances').textContent = `Previous Balance: ${formatMoney(tx.previous_balance_pence)}  →  New Balance: ${formatMoney(tx.new_balance_pence)}`;
     } else if (kind === 'adjustment') {
       const delta = Number(tx.reward_delta_pence || 0);
@@ -804,9 +819,10 @@
     const showOpening = ob.a && (!ob.p || adminSessionActive);
 
     if (customer) {
-      $('customerModalTitle').textContent = `Edit Customer: ${customer.name || customer.phone || '#' + customer.id}`;
+      const formattedName = formatDisplayName(customer.name);
+      $('customerModalTitle').textContent = `Edit Customer: ${formattedName || customer.phone || '#' + customer.id}`;
       $('custFormId').value = customer.id;
-      const nameParts = String(customer.name || '').trim().split(/\s+/);
+      const nameParts = formattedName.split(/\s+/).filter(Boolean);
       $('custFormFirst').value = nameParts[0] || '';
       $('custFormLast').value = nameParts.slice(1).join(' ');
       $('custFormPhone').value = customer.phone || '';
@@ -995,8 +1011,9 @@
     const dtStr = formatDateTime(t ? t.created_at : new Date().toISOString());
     const fc = getFieldConfig();
     const lines = [{ type: 'hr' }, { type: 'text', text: dtStr }];
+    const formattedCustName = formatDisplayName(customer.name);
     if (fc.first.d || fc.last.d) {
-      if (customer.name) lines.push({ type: 'text', text: customer.name });
+      if (formattedCustName) lines.push({ type: 'text', text: formattedCustName });
     }
     if (fc.card.d) lines.push({ type: 'text', text: `Card: ${customer.card_number || '-'}` });
     if (fc.phone.d) lines.push({ type: 'text', text: `Ph: ${customer.phone || '-'}` });
@@ -1055,7 +1072,7 @@
     </style></head><body>
       <div class="c"><h1>${escapeHtml(shop)}</h1><div>TILL COPY</div><h2>${heading}</h2></div>
       <hr><div>${escapeHtml(dtStr)}</div>
-      ${(fc.first.d || fc.last.d ? `<div>${escapeHtml(customer.name || '')}</div>` : '') + (fc.card.d ? `<div>Card: ${escapeHtml(customer.card_number || '-')}</div>` : '') + (fc.phone.d ? `<div>Ph: ${escapeHtml(customer.phone || '-')}</div>` : '')}
+      ${(fc.first.d || fc.last.d ? `<div>${escapeHtml(formattedCustName)}</div>` : '') + (fc.card.d ? `<div>Card: ${escapeHtml(customer.card_number || '-')}</div>` : '') + (fc.phone.d ? `<div>Ph: ${escapeHtml(customer.phone || '-')}</div>` : '')}
       <hr><table>${rows}</table>
       ${t && t.note ? `<hr><div>${escapeHtml(t.note)}</div>` : ''}
       <hr><div class="c">Ref #${t ? t.id : '-'}</div><br><br>
@@ -1114,14 +1131,22 @@
         <th style="padding:6px 8px;text-align:right;">Reward</th>
       </tr></thead>
       <tbody>${txs.map((t) => {
-        const cust = t.customer_name || t.customer_card || t.customer_phone || '-';
+        const cust = formatDisplayName(t.customer_name) || t.customer_card || t.customer_phone || '-';
         const delta = Number(t.reward_delta_pence || 0);
         const amtStr = `${delta >= 0 ? '+' : '-'}${formatMoney(Math.abs(delta))}`;
         const isRedeem = t.type === 'REDEEM';
+        const isPurchase = t.type === 'PURCHASE' && Number(t.purchase_amount_pence || 0) > 0;
+        const hasSubtotal =
+          isPurchase && t.subtotal_amount_pence !== null && t.subtotal_amount_pence !== undefined;
+        const typeSub = isPurchase
+          ? `<div class="muted" style="font-size:0.78rem;">${escapeHtml(formatMoney(t.purchase_amount_pence))}${
+              hasSubtotal ? ` (Sub ${escapeHtml(formatMoney(t.subtotal_amount_pence))})` : ''
+            }</div>`
+          : '';
         return `<tr style="border-bottom:1px solid #f3ede4;${isRedeem ? 'font-weight:700;background:#fffbeb;' : ''}">
           <td style="padding:6px 8px;white-space:nowrap;">${escapeHtml(eodFormatTime(t.created_at))}</td>
           <td style="padding:6px 8px;">${escapeHtml(cust)}</td>
-          <td style="padding:6px 8px;">${escapeHtml(eodTxLabel(t.type))}</td>
+          <td style="padding:6px 8px;">${escapeHtml(eodTxLabel(t.type))}${typeSub}</td>
           <td style="padding:6px 8px;text-align:right;white-space:nowrap;">${escapeHtml(amtStr)}</td>
         </tr>`;
       }).join('')}</tbody>
@@ -1131,8 +1156,7 @@
   async function openEodModal() {
     const todayYmd = formatLocalYmd(new Date());
     $('eodDateInput').value = todayYmd;
-    if ($('eodIncludeDetails')) $('eodIncludeDetails').checked = false;
-    if ($('eodTxListWrap')) $('eodTxListWrap').classList.add('hidden');
+    if ($('eodIncludeDetails')) $('eodIncludeDetails').checked = true;
     $('eodModal').classList.remove('hidden');
     await loadEodSummary(todayYmd);
   }
@@ -1144,6 +1168,18 @@
       $('eodDateDisplay').textContent = formatEodLongDate(data.date);
       $('eodAddedVal').textContent = formatMoney(data.added_rewards_pence);
       $('eodRedeemedVal').textContent = formatMoney(data.redeemed_rewards_pence);
+      const purchasePence = Number(data.total_purchase_pence || 0);
+      const subtotalPence = Number(data.total_subtotal_pence || 0);
+      const hasPurchases = purchasePence > 0;
+      const summaryRow = $('eodPurchaseSummaryRow');
+      if (summaryRow) {
+        summaryRow.classList.toggle('hidden', !hasPurchases);
+        summaryRow.style.display = hasPurchases ? 'flex' : 'none';
+        if (hasPurchases) {
+          $('eodPurchaseVal').textContent = formatMoney(purchasePence);
+          $('eodSubtotalVal').textContent = formatMoney(subtotalPence);
+        }
+      }
       renderEodTransactions();
     } catch (err) {
       showToast(err.message, 'error');
@@ -1156,6 +1192,11 @@
     const dStr = formatEodLongDate(state.eodData.date);
     const addedStr = formatMoney(state.eodData.added_rewards_pence);
     const redeemedStr = formatMoney(state.eodData.redeemed_rewards_pence);
+    const totalPurch = Number(state.eodData.total_purchase_pence || 0);
+    const totalSub = Number(state.eodData.total_subtotal_pence || 0);
+    const hasPurchases = totalPurch > 0;
+    const purchStr = formatMoney(totalPurch);
+    const subStr = formatMoney(totalSub);
     const printedAt = formatDateTime(new Date().toISOString());
     const includeDetails = Boolean($('eodIncludeDetails') && $('eodIncludeDetails').checked);
     const txs = state.eodData.transactions || [];
@@ -1164,10 +1205,16 @@
       { type: 'center', text: `Printed: ${printedAt}` },
       { type: 'hr' },
       { type: 'kv', label: 'Added Rewards', value: addedStr },
+    ];
+    if (hasPurchases) {
+      lines.push({ type: 'kv', label: 'Purchases', value: purchStr });
+      lines.push({ type: 'kv', label: 'Subtotal (ex tax)', value: subStr });
+    }
+    lines.push(
       { type: 'hr' },
       { type: 'hero', label: 'REDEEMED REWARDS', value: redeemedStr },
-      { type: 'hr' },
-    ];
+      { type: 'hr' }
+    );
     let detailsHtml = '';
     if (includeDetails) {
       lines.push({ type: 'center', text: `TRANSACTIONS (${txs.length})` });
@@ -1178,12 +1225,22 @@
         const txHtmlRows = [];
         txs.forEach((t) => {
           const tm = eodFormatTime(t.created_at);
-          const who = String(t.customer_name || t.customer_card || t.customer_phone || '-').slice(0, 14);
+          const who = String(formatDisplayName(t.customer_name) || t.customer_card || t.customer_phone || '-').slice(0, 14);
           const tag = t.type === 'REDEEM' ? 'REDEEM ' : '';
           const delta = Number(t.reward_delta_pence || 0);
           const val = `${delta >= 0 ? '+' : '-'}${formatMoney(Math.abs(delta))}`;
           lines.push({ type: 'kv', label: `${tm} ${tag}${who}`, value: val });
-          txHtmlRows.push(`<tr${t.type === 'REDEEM' ? ' style="font-weight:bold;"' : ''}><td>${escapeHtml(`${tm} ${eodTxLabel(t.type)}: ${who}`)}</td><td class="r">${escapeHtml(val)}</td></tr>`);
+          let detailLine = '';
+          if (t.type === 'PURCHASE' && Number(t.purchase_amount_pence || 0) > 0) {
+            const hasSub = t.subtotal_amount_pence !== null && t.subtotal_amount_pence !== undefined;
+            detailLine = hasSub
+              ? `Purch ${formatMoney(t.purchase_amount_pence)} / Sub ${formatMoney(t.subtotal_amount_pence)}`
+              : `Purch ${formatMoney(t.purchase_amount_pence)}`;
+            lines.push({ type: 'text', text: `  ${detailLine}` });
+          }
+          txHtmlRows.push(
+            `<tr${t.type === 'REDEEM' ? ' style="font-weight:bold;"' : ''}><td>${escapeHtml(`${tm} ${eodTxLabel(t.type)}: ${who}`)}${detailLine ? `<div style="font-size:10px;padding-left:8px;">${escapeHtml(detailLine)}</div>` : ''}</td><td class="r">${escapeHtml(val)}</td></tr>`
+          );
         });
         detailsHtml = `<div class="c" style="font-weight:bold;margin:4px 0;">TRANSACTIONS (${txs.length})</div><table>${txHtmlRows.join('')}</table><hr>`;
       }
@@ -1195,6 +1252,9 @@
       heading: dStr,
       lines,
     };
+    const purchaseSummaryHtml = hasPurchases
+      ? `<tr><td>Purchases</td><td class="r">${escapeHtml(purchStr)}</td></tr><tr><td>Subtotal (ex tax)</td><td class="r">${escapeHtml(subStr)}</td></tr>`
+      : '';
     const html = `<!doctype html><html><head><meta charset="utf-8"><style>
       @page { size: 72mm auto; margin: 2mm; }
       * { margin:0; padding:0; box-sizing:border-box; }
@@ -1208,6 +1268,7 @@
       <hr><div class="c">Printed: ${escapeHtml(printedAt)}</div>
       <hr><table>
         <tr><td>Added Rewards</td><td class="r">${escapeHtml(addedStr)}</td></tr>
+        ${purchaseSummaryHtml}
       </table>
       <hr>
       <div class="c" style="padding:6px 0;">
@@ -1268,7 +1329,7 @@
       </div>
 
       <div class="receipt-grid">
-        <div><strong>Customer:</strong> ${escapeHtml(customer.name || '—')}</div>
+        <div><strong>Customer:</strong> ${escapeHtml(formatDisplayName(customer.name) || '—')}</div>
         <div><strong>Phone:</strong> ${escapeHtml(customer.phone || '—')}</div>
         <div><strong>Card ID:</strong> ${escapeHtml(customer.card_number || '—')}</div>
         <div><strong>Customer Since:</strong> ${escapeHtml(formatDateOnly(customer.created_at))}</div>
@@ -1576,7 +1637,7 @@
             .map(
               (c) => `
             <tr class="clickable-row" data-open-customer="${c.id}">
-              <td><strong>${escapeHtml(c.name || c.phone || '#' + c.id)}</strong></td>
+              <td><strong>${escapeHtml(formatDisplayName(c.name) || c.phone || '#' + c.id)}</strong></td>
               <td>${formatMoney(c.total_spent_pence)}</td>
               <td>${formatMoney(c.total_earned_pence)}</td>
               <td><strong>${formatMoney(c.rewards_balance_pence)}</strong></td>
@@ -1677,7 +1738,7 @@
     state.pendingDeleteCustomerId = state.currentCustomerData.customer.id;
     state.pendingDeleteAction = action;
     const customer = state.currentCustomerData.customer;
-    const displayName = customer.name || customer.phone || `Customer #${customer.id}`;
+    const displayName = formatDisplayName(customer.name) || customer.phone || `Customer #${customer.id}`;
     if (action === 'card') {
       $('confirmDeleteCustomerTitle').textContent = 'Remove Card?';
       $('confirmDeleteCustomerMessage').textContent =
@@ -1740,6 +1801,8 @@
     const taxModeRadio = document.querySelector(`input[name="taxCalcMode"][value="${taxModeVal}"]`);
     if (taxModeRadio) taxModeRadio.checked = true;
     $('settingReceiptForPurchase').checked = state.settings.receipt_for_purchase === '1';
+    $('settingIncludeLegacyPurse2').checked = state.settings.include_legacy_purse2 === '1';
+    updateLegacyPurse2Summary();
     $('settingCurrency').value = state.settings.currency_symbol || '£';
     $('settingShopName').value = state.settings.shop_name || 'Cookies Pet Shop';
     $('settingBackupPath').value = state.settings.backup_path || '';
@@ -1757,6 +1820,16 @@
     if (state.adminUnlocked && state.adminToken) {
       loadDrives();
     }
+  }
+
+  function updateLegacyPurse2Summary() {
+    const el = $('legacyPurse2Summary');
+    if (!el) return;
+    const cnt = Number(state.counts.legacy_purse2_customers || 0);
+    const tot = Number(state.counts.total_legacy_purse2_pence || 0);
+    el.textContent = cnt > 0
+      ? `(${cnt.toLocaleString()} accounts • ${formatMoney(tot)} total; off by default)`
+      : '(off by default)';
   }
 
   function updateBackupStatusText() {
@@ -1927,6 +2000,7 @@
           sales_tax_percent: $('settingSalesTaxPercent').value,
           tax_calc_mode: (document.querySelector('input[name="taxCalcMode"]:checked') || {}).value || 'inclusive',
           receipt_for_purchase: $('settingReceiptForPurchase').checked ? '1' : '0',
+          include_legacy_purse2: $('settingIncludeLegacyPurse2').checked ? '1' : '0',
           currency_symbol: $('settingCurrency').value,
           shop_name: $('settingShopName').value,
           permissions: JSON.stringify(readPermTable()),
@@ -1935,7 +2009,9 @@
         }),
       });
       state.settings = data.settings;
+      if (data.counts) state.counts = data.counts;
       syncCurrencySymbols();
+      updateLegacyPurse2Summary();
       await loadBootstrap();
       if (pctRes.scope === 'all') {
         showToast(
@@ -2332,13 +2408,13 @@
     });
 
     // Delete Test Customers
-    $('bannerDeleteTestBtn').addEventListener('click', openConfirmDeleteTest);
-    $('setupDeleteTestBtn').addEventListener('click', openConfirmDeleteTest);
+    if ($('bannerDeleteTestBtn')) $('bannerDeleteTestBtn').addEventListener('click', openConfirmDeleteTest);
+    if ($('setupDeleteTestBtn')) $('setupDeleteTestBtn').addEventListener('click', openConfirmDeleteTest);
     document.querySelectorAll('.close-confirm-test').forEach((btn) => {
       btn.addEventListener('click', () => $('confirmDeleteTestModal').classList.add('hidden'));
     });
-    $('confirmDeleteTestBtn').addEventListener('click', executeDeleteTestCustomers);
-    $('setupReseedBtn').addEventListener('click', handleReseedTestCustomers);
+    if ($('confirmDeleteTestBtn')) $('confirmDeleteTestBtn').addEventListener('click', executeDeleteTestCustomers);
+    if ($('setupReseedBtn')) $('setupReseedBtn').addEventListener('click', handleReseedTestCustomers);
 
     // Redeem Confirmation Modal
     $('redeemModalPrintBtn').addEventListener('click', () => {

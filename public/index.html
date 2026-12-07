@@ -170,6 +170,7 @@
               <div class="balance-display-box">
                 <span class="balance-label">Current Rewards Balance</span>
                 <div id="custBalanceBig" class="balance-amount">£0.00</div>
+                <div id="custLegacyPurse2Note" class="muted hidden" style="font-size:0.8rem; margin-top:2px;"></div>
                 <div class="balance-substats">
                   <span>Spent: <strong id="custTotalSpent">£0.00</strong></span>
                   <span>•</span>
@@ -499,7 +500,7 @@
                 <span class="accordion-icon">⚙️</span>
                 <div>
                   <h2>Rewards Configuration</h2>
-                  <p class="accordion-sub">Printer, card swiper, demo cleanup &amp; Admin settings</p>
+                  <p class="accordion-sub">Printer, card swiper &amp; Admin settings</p>
                 </div>
               </div>
               <div class="accordion-right">
@@ -533,18 +534,6 @@
                           </label>
                           <input id="swiperTestInput" class="input-md" type="text" placeholder="Test swipe here..." style="width:170px;" />
                           <span id="swiperTestOutput" class="muted" style="font-size:0.84rem;">Cleaned Card ID appears here</span>
-                        </div>
-                      </td>
-                    </tr>
-                    <tr>
-                      <th>Demo / Test Data <span id="setupTestPill" class="rate-pill" style="margin-left:4px;">0 Test</span></th>
-                      <td>
-                        <div class="cfg-inline" style="justify-content:space-between;">
-                          <span>Test: <strong id="setupTestCount">0</strong> • Real: <strong id="setupRealCount">0</strong></span>
-                          <div class="cfg-inline">
-                            <button id="setupDeleteTestBtn" class="btn btn-danger btn-sm" type="button">🗑️ DELETE TEST CUSTOMERS</button>
-                            <button id="setupReseedBtn" class="btn btn-ghost btn-sm" type="button">↻ Re-seed 7,000 Test</button>
-                          </div>
                         </div>
                       </td>
                     </tr>
@@ -582,6 +571,15 @@
                         <label class="cfg-radio-inline" for="settingReceiptForPurchase">
                           <input id="settingReceiptForPurchase" type="checkbox" />
                           <span>Show <strong>Print Till Receipt</strong> button for purchases <span class="muted">(off = Redeems only)</span></span>
+                        </label>
+                      </td>
+                    </tr>
+                    <tr class="admin-only-row hidden">
+                      <th>Legacy Accumulator<div class="muted" style="font-weight:400;font-size:0.78rem;">Historical CashPurse2 only (never recalculated)</div></th>
+                      <td>
+                        <label class="cfg-radio-inline" for="settingIncludeLegacyPurse2">
+                          <input id="settingIncludeLegacyPurse2" type="checkbox" />
+                          <span>Add legacy <strong>CashPurse2</strong> accumulator to total rewards balance <span id="legacyPurse2Summary" class="muted"></span></span>
                         </label>
                       </td>
                     </tr>
@@ -1056,11 +1054,15 @@
               <span style="font-size:0.95rem;font-weight:600;color:#166534;">Added Rewards</span>
               <span id="eodAddedVal" style="font-size:1.35rem;font-weight:700;color:#166534;">£0.00</span>
             </div>
+            <div id="eodPurchaseSummaryRow" class="hidden" style="display:none;justify-content:space-between;align-items:center;padding:8px 16px;margin-top:6px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;font-size:0.88rem;color:#475569;">
+              <span>Purchases: <strong id="eodPurchaseVal">$0.00</strong></span>
+              <span>Subtotal (ex. tax): <strong id="eodSubtotalVal">$0.00</strong></span>
+            </div>
           </div>
 
           <div style="margin-bottom:14px;">
             <label class="scope-radio-item" for="eodIncludeDetails" style="padding:10px 12px;">
-              <input id="eodIncludeDetails" type="checkbox" />
+              <input id="eodIncludeDetails" type="checkbox" checked />
               <span><strong>Include transaction details</strong> <small class="muted">(on screen &amp; printout)</small></span>
             </label>
           </div>
@@ -1078,6 +1080,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=28"></script>
+  <script src="/app.js?v=32"></script>
 </body>
 </html>
