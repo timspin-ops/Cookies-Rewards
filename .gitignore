@@ -6,6 +6,9 @@ exports/
 *.sqlite-wal
 *.sqlite-shm
 *.eml
+*.xlsx
+*.csv
+*.zip
 
 # Dependencies, bundled portable runtime & OS files
 node_modules/
